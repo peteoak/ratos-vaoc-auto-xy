@@ -66,3 +66,7 @@ py -3 "$ToolFolder\\rc16_pc_network_backup.py" resume --host RatOS.local --user 
 ~~~
 
 If another early connection failure occurs, inspect the new private `factory-backups.ssh-stderr.txt` and run read-only `free -h`, `df -h /home/pi`, `uptime`, and `journalctl -u ssh --since '30 minutes ago' --no-pager | tail -n 40` on the Pi. Diagnose rather than blind-retry. Never infer hardware qualification or backup cleanup permission from this step.
+
+### 3 December 2026 — tested retry release
+
+PR #26 merged as `229d80da5f10bf84a278944e2a447971f80b5d52`. CI for head `f9cb29eec473be2c888d93968eb33a8a1826dc53` passed **472 tests, 5 skipped** (workflow 47087302123). Windows client may be replaced without modifying the Pi script; the network stream framing is unchanged. Download `scripts/rc16_pc_network_backup.py` at this exact commit, then use `resume --archive-dir` with the original incomplete directory. If a second transfer fails, collect only safe diagnostics; do not delete private backup groups.
