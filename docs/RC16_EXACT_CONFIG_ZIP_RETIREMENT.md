@@ -1,6 +1,6 @@
 # RC16 — exact archived configuration ZIP retirement
 
-**Stage:** A reviewed, narrowly scoped candidate. **Do not use `retire` until the final CI run is green and the exact approved revision is supplied.**
+**Stage:** PR #27 merged at `faaae596e9bd3543af5ee857e0725ea231ed3adb`, offline CI passed 481 tests with 5 skipped, zero failures (workflow 47092925383). Printer-side `check` / `retire` remain unverified and depend on the exact owner's installed state.
 
 Owner-confirmed Windows backup completed and independently verified all four source groups. The `retained-config-zips` group includes these **exact two** redundant original ZIPs:
 - `/home/pi/printer_data/config/config-20261023-183344.zip`: 1,281,689,218 bytes
@@ -29,7 +29,7 @@ Provide the **exact tested and merged SHA**, not a moving branch. Run only after
 **Pi SSH terminal — download retirement script only**:
 
 ```bash
-REV="<APPROVED_TESTED_MERGE_SHA>"
+REV="faaae596e9bd3543af5ee857e0725ea231ed3adb"
 curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_retire_archived_config_zips.py" -o /home/pi/AutoXY_Historical_Archive_Tool/rc16_retire_archived_config_zips.py
 python3 -B -m py_compile /home/pi/AutoXY_Historical_Archive_Tool/rc16_retire_archived_config_zips.py
 ```
@@ -37,7 +37,7 @@ python3 -B -m py_compile /home/pi/AutoXY_Historical_Archive_Tool/rc16_retire_arc
 **Windows PowerShell — use the two existing matching backup modules from the earlier tested transfer and download only the small cleanup controller**:
 
 ```powershell
-$Revision = "<APPROVED_TESTED_MERGE_SHA>"
+$Revision = "faaae596e9bd3543af5ee857e0725ea231ed3adb"
 $ToolFolder = "$HOME\AutoXY_PC_Backup_Tool"
 curl.exe -fL "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$Revision/scripts/rc16_pc_verified_zip_retirement.py" -o "$ToolFolder\rc16_pc_verified_zip_retirement.py"
 $ArchiveDir = "$HOME\Documents\AutoXY_Printer_Backups\AutoXY_PC_Backup_20261203T101140Z"
