@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion.",
+  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion. 2026-12-04 guarded exact pair config ZIP retirement after PC archive verification.",
   "source_commit": "d0c9c286563c7b3ec3768a3c27f6dfa69b7dc21a",
   "controller_version": "0.5.0-rc16-dev1",
   "hash_algorithm": "git-blob-sha1",
@@ -46,6 +46,8 @@
     "src/tools/rc16_recommission_worker.py": "73d9b940fe580eac33671b27e91c3f0c39d3fc30",
     "src/tools/rc16_reference_retention.py": "dbac2708a1e13a53b2eee7caded910fc8f69427d",
     "src/tools/rc16_streaming_inspect.py": "3576c01d8d364513f445e52a6a41b4af0074921f",
-    "scripts/rc16_pc_network_backup.py": "42de92123a1656862824a75c5e2f1cbecd559ae6"
+    "scripts/rc16_pc_network_backup.py": "42de92123a1656862824a75c5e2f1cbecd559ae6",
+    "scripts/rc16_retire_archived_config_zips.py": "0f050f0dc183659b02e2ccee417e60f9df973aa6",
+    "scripts/rc16_pc_verified_zip_retirement.py": "2d4afd0c4f59015bdff093ace35780b94ab8fd22"
   }
 }
