@@ -129,6 +129,64 @@ def parse_start(line):
 
 
 
+
+def inspect_native_single(root, filename):
+    """Read-only, fail-closed eligibility for native independent one-tool path.
+
+    This cannot authorize protected two-tool printing. Any uncertainty or
+    tool-identity contradiction is refused or sent to normal protected staging.
+    """
+    source = safe_path(root, filename)
+    starts = 0
+    shifts = None
+    initial_tool = None
+    tool_commands = set()
+    control_unknown = False
+    header_seen = None
+    sha = hashlib.sha256()
+    with open_reader(source) as reader:
+        before = os.fstat(reader.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
+            raise Refuse('Empty/unsafe source for native-mode inspection')
+        if identity(before) != identity(source.stat()):
+            raise Refuse('Source changed before native-mode inspection')
+        for lineno, line in enumerate(lines(reader)):
+            sha.update(line)
+            plain = line.rstrip(b'\\r\\n')
+            if lineno == 0:
+                header_seen = ('processed' if HEADER_ANY.match(plain)
+                               else 'raw')
+            if MARKER in plain or AUTOXY.match(plain):
+                raise Refuse('Untrusted AutoXY command in original source')
+            if START.match(plain):
+                starts += 1
+                if starts != 1:
+                    raise Refuse('Multiple START_PRINT commands')
+                _, shifts, params = parse_start(line)
+                initial_tool = int(params['INITIAL_TOOL'])
+            tool = re.fullmatch(rb'\\s*T([0-9]+)\\s*(?:;[^\\r\\n]*)?', plain, re.I)
+            if tool:
+                tool_commands.add(int(tool.group(1)))
+            if re.match(rb'^\\s*(?:SET_DUAL_CARRIAGE|ACTIVATE_EXTRUDER|M605)\\b',
+                        plain, re.I):
+                control_unknown = True
+        after = os.fstat(reader.fileno())
+    if identity(before) != identity(after) or identity(before) != identity(source.stat()):
+        raise Refuse('Source changed during native-mode inspection')
+    if starts != 1:
+        raise Refuse('Source has no unambiguous START_PRINT')
+    if shifts == 0 and (not tool_commands.issubset({initial_tool})
+                        or control_unknown):
+        raise Refuse('Contradictory tool-selection commands for zero-shift source')
+    # Already RatOS-processed G-code is not sent back through RatOS's
+    # processor; retain the existing independently verified prepared path.
+    eligible = (header_seen == 'raw' and shifts == 0)
+    return {'status': 'INSPECTED_NOT_AUTHORIZED',
+            'native_single_tool': eligible,
+            'source_sha256': sha.hexdigest(),
+            'fingerprint': list(identity(before))}
+
+
 def pending_path(registry, stage_name):
     """Only AutoXY-generated filenames may have a pending ownership record."""
     match = GENERATED_FILE.fullmatch(stage_name)
@@ -478,7 +536,7 @@ def resolve_source(root, stage_name, registry):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('stage','prepare','verify','register','resolve'))
+    parser.add_argument('action', choices=('inspect','stage','prepare','verify','register','resolve'))
     parser.add_argument('--root', required=True)
     parser.add_argument('--source', required=True)
     parser.add_argument('--mode', choices=('independent','copy','mirror'))
@@ -491,7 +549,9 @@ def main(argv=None):
         # Only this AutoXY worker is deprioritised. RatOS is never a child.
         if hasattr(os, 'nice'):
             os.nice(10)
-        if args.action == 'stage':
+        if args.action == 'inspect':
+            result = inspect_native_single(args.root, args.source)
+        elif args.action == 'stage':
             result = stage(args.root, args.source, registry=args.registry)
         elif args.action == 'prepare':
             result = prepare(args.root, args.source, args.mode, registry=args.registry)
