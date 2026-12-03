@@ -96,8 +96,20 @@ def pull_group(host, user, group, target):
             code = process.wait()
             archive.require(code == 0, "SSH/source verification failed")
         except BaseException:
-            process.kill()
+            if process.poll() is None:
+                process.kill()
             process.wait()
+            error.flush()
+            # Keep the raw log on the PC. Surface a bounded excerpt to make
+            # early failures (before the binary header) diagnosable.
+            try:
+                detail = (target / (group + ".ssh-stderr.txt")).read_text(
+                    encoding="utf-8", errors="replace")[-2000:]
+                if detail.strip():
+                    print("SSH diagnostic (private PC log):\n" + detail,
+                          file=sys.stderr)
+            except OSError:
+                pass
             raise
     # Write the private manifest only after successful SSH exit and tar check.
     (target / (group + ".manifest.json")).write_text(
@@ -106,6 +118,69 @@ def pull_group(host, user, group, target):
     return {"archive": tar_path.name, "sha256": sha256(tar_path),
             "source_bytes": snapshot["bytes"], "source_files": snapshot["files"],
             "manifest": group + ".manifest.json"}
+
+
+
+def resume_group(host, user, group, target):
+    """Reuse only a completed, independently validated PC archive."""
+    tar_path = target / (group + ".tar.gz")
+    manifest_path = target / (group + ".manifest.json")
+    if manifest_path.exists() or manifest_path.is_symlink():
+        archive.require(manifest_path.is_file() and not manifest_path.is_symlink()
+                        and tar_path.is_file() and not tar_path.is_symlink(),
+                        "Incomplete/corrupt saved archive for "+group)
+        archive.require(manifest_path.stat().st_size <= MAX_MANIFEST,
+                        "Oversized saved manifest for "+group)
+        snapshot = json.loads(manifest_path.read_text(encoding="utf-8"))
+        archive.require(snapshot.get("group") == group,
+                        "Mismatched saved backup group")
+        archive.verify_archive(snapshot, tar_path)
+        print("REUSING VERIFIED PC ARCHIVE:", group, flush=True)
+        return {"archive": tar_path.name, "sha256": sha256(tar_path),
+                "source_bytes": snapshot["bytes"], "source_files": snapshot["files"],
+                "manifest": manifest_path.name}
+
+    # A manifest is saved only after a successful remote process exit.
+    # Preserve partial PC files under clearly marked names; never overwrite
+    # them, and never change or delete any printer source.
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y%m%dT%H%M%S%fZ")
+    for filename in (group + ".tar.gz", group + ".ssh-stderr.txt"):
+        path = target / filename
+        if path.exists() or path.is_symlink():
+            archive.require(path.is_file() and not path.is_symlink(),
+                            "Untrusted partial PC file: "+filename)
+            incomplete = target / (filename + ".incomplete-" + stamp)
+            path.rename(incomplete)
+            print("Preserved failed PC transfer:", incomplete.name, flush=True)
+    return pull_group(host, user, group, target)
+
+
+def complete_set(host, user, target, *, resume):
+    archive.require(target.is_dir() and not target.is_symlink(),
+                    "Missing/untrusted PC backup folder")
+    receipt = target / "receipt.json"
+    archive.require(not receipt.exists() and not receipt.is_symlink(),
+                    "Receipt already exists: run verify instead")
+    archive.require(shutil.disk_usage(target).free >= 6 * 1024 ** 3,
+                    "PC destination needs at least 6 GiB free for transfer")
+    result = {"schema": 1, "policy": "PC_ONLY_NO_PI_WRITES",
+              "created_utc": datetime.datetime.now(
+                  datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+              "groups": {}}
+    for group in archive.GROUPS:
+        if resume:
+            result["groups"][group] = resume_group(host, user, group, target)
+        else:
+            result["groups"][group] = pull_group(host, user, group, target)
+    with receipt.open("x", encoding="utf-8") as out:
+        json.dump(result, out, indent=2, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    verify_local(target)
+    print("COMPLETE PC BACKUP:", target)
+    print("All Pi originals preserved. No delete operation exists.")
+    return 0
 
 
 def verify_local(folder):
@@ -144,6 +219,10 @@ def main(argv=None):
     pull.add_argument("--host", required=True)
     pull.add_argument("--user", default="pi")
     pull.add_argument("--destination", required=True)
+    resume = sub.add_parser("resume", help="Continue a failed PC set without repeating verified groups")
+    resume.add_argument("--archive-dir", required=True)
+    resume.add_argument("--host", required=True)
+    resume.add_argument("--user", default="pi")
     verify = sub.add_parser("verify")
     verify.add_argument("--archive-dir", required=True)
     args = parser.parse_args(argv)
@@ -155,26 +234,19 @@ def main(argv=None):
                         all(ch.isalnum() or ch in "-_" for ch in args.user),
                         "Invalid SSH host/user")
         archive.require(shutil.which("ssh") is not None, "OpenSSH client not found")
+        if args.action == "resume":
+            target = Path(args.archive_dir).expanduser().resolve()
+            archive.require(target.name.startswith("AutoXY_PC_Backup_"),
+                            "Select the exact incomplete AutoXY PC backup folder")
+            return complete_set(args.host, args.user, target, resume=True)
         dest = Path(args.destination).expanduser().resolve()
         archive.require(dest.is_dir(), "Create your destination folder first")
-        archive.require(shutil.disk_usage(dest).free >= 6 * 1024 ** 3,
-                        "Destination needs at least 6 GiB free")
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         target = dest / ("AutoXY_PC_Backup_" + stamp)
+        archive.require(shutil.disk_usage(dest).free >= 6 * 1024 ** 3,
+                        "Destination needs at least 6 GiB free")
         target.mkdir(mode=0o700, exist_ok=False)
-        result = {"schema": 1, "policy": "PC_ONLY_NO_PI_WRITES",
-                  "created_utc": stamp, "groups": {}}
-        for group in archive.GROUPS:
-            result["groups"][group] = pull_group(args.host, args.user, group, target)
-        receipt = target / "receipt.json"
-        with receipt.open("x", encoding="utf-8") as out:
-            json.dump(result, out, indent=2, sort_keys=True)
-            out.flush()
-            os.fsync(out.fileno())
-        verify_local(target)
-        print("COMPLETE PC BACKUP:", target)
-        print("All Pi originals preserved. No delete operation exists.")
-        return 0
+        return complete_set(args.host, args.user, target, resume=False)
     except (archive.Refuse, OSError, ValueError, KeyError,
             json.JSONDecodeError, subprocess.SubprocessError) as exc:
         print("REFUSED:", exc, file=sys.stderr)
