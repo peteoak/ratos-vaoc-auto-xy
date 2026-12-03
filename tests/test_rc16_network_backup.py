@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,42 @@ class NetworkArchiveTests(unittest.TestCase):
         buffer = io.BytesIO()
         server.network_stream_group(self.home, "old", buffer)
         return buffer.getvalue()
+
+    def test_resume_reuses_verified_archive_without_ssh(self):
+        data = self.stream()
+        snapshot = client.receive(io.BytesIO(data),
+                                  self.out / "old.tar.gz", "old")
+        (self.out / "old.manifest.json").write_text(
+            json.dumps(snapshot), encoding="utf-8")
+        with patch.object(client, "pull_group", side_effect=AssertionError(
+                "verified archive must not be retransferred")):
+            result = client.resume_group("unused", "pi", "old", self.out)
+        self.assertEqual(result["source_files"], 1)
+        self.assertTrue((self.out / "old.tar.gz").exists())
+
+    def test_resume_preserves_partial_file_before_retry(self):
+        partial = self.out / "old.tar.gz"
+        partial.write_bytes(b"partial-existing-archive")
+        log = self.out / "old.ssh-stderr.txt"
+        log.write_text("initial SSH failure", encoding="utf-8")
+        with patch.object(client, "pull_group", return_value={"ok": True}):
+            result = client.resume_group("unused", "pi", "old", self.out)
+        self.assertTrue(result["ok"])
+        self.assertFalse(partial.exists())
+        self.assertTrue(any(p.name.startswith("old.tar.gz.incomplete-")
+                            for p in self.out.iterdir()))
+        self.assertTrue(any(p.name.startswith("old.ssh-stderr.txt.incomplete-")
+                            for p in self.out.iterdir()))
+
+    def test_resume_refuses_corrupt_manifest_without_retransfer(self):
+        (self.out / "old.manifest.json").write_text(
+            '{"group":"old","entries":{}}', encoding="utf-8")
+        (self.out / "old.tar.gz").write_bytes(b"not-a-tar")
+        with patch.object(client, "pull_group", side_effect=AssertionError(
+                "must not retransfer malformed completed archive")):
+            with self.assertRaises((server.Refuse, client.archive.Refuse,
+                                    OSError, tarfile.TarError)):
+                client.resume_group("unused", "pi", "old", self.out)
 
     def test_complete_stream_verified_on_pc_and_original_unchanged(self):
         data = self.stream()

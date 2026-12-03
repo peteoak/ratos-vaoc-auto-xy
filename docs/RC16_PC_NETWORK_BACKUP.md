@@ -50,3 +50,19 @@ py -3 "$ToolFolder\rc16_pc_network_backup.py" verify --archive-dir "<ACTUAL_BACK
 ~~~
 
 If a transfer fails, an incomplete PC folder is deliberately left behind, without a completed receipt. Diagnose the cause; do not mistake partial transfer for a valid backup. Preserve all original Pi sources. Another off-PC copy is recommended before considering any subsequent narrowly scoped historical cleanup.
+
+## 3 December 2026 — interrupted SSH recovery
+
+The Windows PC successfully transferred and verified `pre-uninstall` (7,868 source files, 703,091,044 B compressed), but the next connection terminated before a binary header was received for `factory-backups`. The PC-side SSH error file said `Connection closed by ... port 22`, with no factory archive file. This is not evidence of corruption of the first verified group; the cause of the early disconnect is not yet confirmed. Avoid copying printer IP addresses or private logs into GitHub.
+
+The new `resume` command takes the exact incomplete `AutoXY_PC_Backup_*` directory. It re-verifies complete archives and manifests on the PC before reusing them, preserves any failed partial files with an `.incomplete-<timestamp>` suffix, and streams only missing groups. Existing source archives are never deleted or overwritten. The SSH client now requests server-alive keepalives while the Pi runs a low-CPU-priority source scan. Keepalives mitigate idle transport disconnections but cannot prevent SSH daemon restart, memory exhaustion or network failure.
+
+Windows PowerShell, after updating **only** the Windows client to a new exact verified commit SHA:
+
+~~~powershell
+$ToolFolder = "$HOME\\AutoXY_PC_Backup_Tool"
+$ArchiveDir = "$HOME\\Documents\\AutoXY_Printer_Backups\\AutoXY_PC_Backup_20261203T101140Z"
+py -3 "$ToolFolder\\rc16_pc_network_backup.py" resume --host RatOS.local --user pi --archive-dir "$ArchiveDir"
+~~~
+
+If another early connection failure occurs, inspect the new private `factory-backups.ssh-stderr.txt` and run read-only `free -h`, `df -h /home/pi`, `uptime`, and `journalctl -u ssh --since '30 minutes ago' --no-pager | tail -n 40` on the Pi. Diagnose rather than blind-retry. Never infer hardware qualification or backup cleanup permission from this step.
