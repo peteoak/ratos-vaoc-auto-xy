@@ -46,6 +46,6 @@
     "src/tools/rc16_recommission_worker.py": "73d9b940fe580eac33671b27e91c3f0c39d3fc30",
     "src/tools/rc16_reference_retention.py": "dbac2708a1e13a53b2eee7caded910fc8f69427d",
     "src/tools/rc16_streaming_inspect.py": "3576c01d8d364513f445e52a6a41b4af0074921f",
-    "scripts/rc16_pc_network_backup.py": "90d97c2a34588b60fd224f2b6c2a8d944220b8ef"
+    "scripts/rc16_pc_network_backup.py": "15eea1b3f101ab1e0530320e70b5ac7d0cb72060"
   }
 }
