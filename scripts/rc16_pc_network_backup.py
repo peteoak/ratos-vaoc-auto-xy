@@ -84,8 +84,14 @@ def receive(stream, dest, expected_group):
 
 def pull_group(host, user, group, target):
     # Fixed remote script path and allowlisted group: no user-supplied shell code.
-    command = ["ssh", "-T", f"{user}@{host}",
-               f"python3 -B {REMOTE_PATH} network-stream --group {group}"]
+    # A large source tree can be silent while hashing before its first
+    # response byte. Keep the authenticated SSH transport alive while idle,
+    # and run the read-only source scan at lower CPU priority on the Pi.
+    command = ["ssh", "-T",
+               "-o", "ServerAliveInterval=20",
+               "-o", "ServerAliveCountMax=6",
+               f"{user}@{host}",
+               f"nice -n 10 python3 -B {REMOTE_PATH} network-stream --group {group}"]
     print("Pulling", group, "through SSH (archive stored on PC)", flush=True)
     tar_path = target / (group + ".tar.gz")
     with (target / (group + ".ssh-stderr.txt")).open("xb") as error:
