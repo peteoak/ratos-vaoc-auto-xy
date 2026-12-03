@@ -162,8 +162,9 @@ def complete_set(host, user, target, *, resume):
     receipt = target / "receipt.json"
     archive.require(not receipt.exists() and not receipt.is_symlink(),
                     "Receipt already exists: run verify instead")
-    archive.require(shutil.disk_usage(target).free >= 6 * 1024 ** 3,
-                    "PC destination needs at least 6 GiB free for transfer")
+    reserve = 128 * 1024 ** 2 if resume else 6 * 1024 ** 3
+    archive.require(shutil.disk_usage(target).free >= reserve,
+                    "PC destination lacks free space for transfer")
     result = {"schema": 1, "policy": "PC_ONLY_NO_PI_WRITES",
               "created_utc": datetime.datetime.now(
                   datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
