@@ -46,8 +46,7 @@ class CancelEntryGuardTests(unittest.TestCase):
         self.assertEqual(self.origin.status(),'CANCEL_REQUESTED')
         self.assertTrue(self.guard.healthy())
         self.assertTrue(self.guard.uninstall())
-        self.assertIs(self.g.ready_gcode_handlers['CANCEL_PRINT'],
-                      self.guard.original) if False else None
+        self.assertFalse(self.guard.healthy())
 
     def test_install_does_not_change_native_end_print(self):
         original_end=self.g.ready_gcode_handlers['END_PRINT']
