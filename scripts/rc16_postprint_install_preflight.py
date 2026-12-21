@@ -66,7 +66,8 @@ def summarize_active_config(config):
     for name in END_MACROS:
         section = normalized.get(name)
         gcode = section.get('gcode') if isinstance(section, dict) else None
-        macros[name] = summarize_macro(gcode) if section is not None else {'present': False}
+        macros[name] = (summarize_macro(gcode) if isinstance(section, dict)
+                        else {'present': True, 'valid': False}) if name in normalized else {'present': False}
     return {
         'available': True,
         'macros': macros,
@@ -188,7 +189,7 @@ def audit(root=DEFAULT_CONFIG_ROOT, read_source=True):
         'gcode_or_movement_sent': False,
         'physical_finished_part_clearance_qualified': False,
         'postprint_terminal_marker_in_generated_file': 'NOT_ESTABLISHED',
-        'original_ratOS_end_print_unmodified': True,
+        'audit_does_not_modify_ratOS_end_print': True,
         'no_heaters_or_motors_changed': True,
         'source_version_pinned_install_not_yet_available': True,
     }
