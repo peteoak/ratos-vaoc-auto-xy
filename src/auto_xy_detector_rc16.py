@@ -130,7 +130,8 @@ def _aligned_precision_crop(gray, coarse_local, radius):
 
 
 def _hough(gray, x, y, radius, param2=36, expected_center=None,
-           expected_radius=None, coarse_center=None, ambiguous_selector=None):
+           expected_radius=None, coarse_center=None, ambiguous_selector=None,
+           expected_center_limit_px=96.0):
     smoothed = cv2.GaussianBlur(gray, (7, 7), 1.5)
     found = cv2.HoughCircles(smoothed, cv2.HOUGH_GRADIENT, dp=1.25,
                              minDist=105, param1=105, param2=param2,
@@ -146,7 +147,7 @@ def _hough(gray, x, y, radius, param2=36, expected_center=None,
     # nearest circle. More than one plausible remaining candidate still fails.
     if expected_center is not None:
         circles=[c for c in circles
-                 if float(np.linalg.norm(c[:2]-expected_center)) <= 96.]
+                 if float(np.linalg.norm(c[:2]-expected_center)) <= expected_center_limit_px]
     if expected_radius is not None:
         circles=[c for c in circles if abs(float(c[2])-expected_radius) <= 18.]
     if coarse_center is not None:
@@ -174,11 +175,15 @@ def _hough(gray, x, y, radius, param2=36, expected_center=None,
 
 def detect(path, roi=DEFAULT_ROI, radius=(MIN_RADIUS, MAX_RADIUS), annotate=None,
            expected_center=None, expected_radius=None, detector_mode='legacy',
-           ambiguous_selector=None):
+           ambiguous_selector=None, expected_center_limit_px=96.0):
     if detector_mode not in ('legacy','two_stage','two_stage_roi'):
         raise ValueError('Unknown detector mode')
     if detector_mode in ('two_stage','two_stage_roi') and expected_center is None:
         raise ValueError('Two-stage detector requires an accepted commissioned profile')
+    if not np.isfinite(expected_center_limit_px) or not 8.0 <= expected_center_limit_px <= 96.0:
+        raise ValueError('Invalid commissioned/motion centre acceptance limit')
+    if expected_center is None and expected_center_limit_px != 96.0:
+        raise ValueError('Narrow motion centre guard requires a commissioned centre')
     if (expected_center is None) != (expected_radius is None):
         raise ValueError('Commissioned guard needs both nozzle centre and radius')
     if expected_center is not None:
@@ -219,7 +224,8 @@ def detect(path, roi=DEFAULT_ROI, radius=(MIN_RADIUS, MAX_RADIUS), annotate=None
         best = _hough(precision_gray, precision_x, precision_y, radius,
                       expected_center=expected_center,
                       expected_radius=expected_radius, coarse_center=coarse_center,
-                      ambiguous_selector=ambiguous_selector)
+                      ambiguous_selector=ambiguous_selector,
+                      expected_center_limit_px=expected_center_limit_px)
         if best is None and detector_mode == 'two_stage_roi':
             # The global coarse winner can be pulled away by nozzle ooze or
             # bright hardware despite the genuine Hough circle being clearly
@@ -232,7 +238,8 @@ def detect(path, roi=DEFAULT_ROI, radius=(MIN_RADIUS, MAX_RADIUS), annotate=None
                 precision_gray, precision_x, precision_y, radius,
                 expected_center=expected_center,
                 expected_radius=expected_radius, coarse_center=None,
-                ambiguous_selector=None)
+                ambiguous_selector=None,
+                expected_center_limit_px=expected_center_limit_px)
             if candidate is None and precision_gray is not gray:
                 # The mislocated coarse crop may have missed the true rim.
                 # This slower full-ROI check occurs only after a rejection.
@@ -240,7 +247,8 @@ def detect(path, roi=DEFAULT_ROI, radius=(MIN_RADIUS, MAX_RADIUS), annotate=None
                     gray, x, y, radius,
                     expected_center=expected_center,
                     expected_radius=expected_radius, coarse_center=None,
-                    ambiguous_selector=None)
+                    ambiguous_selector=None,
+                    expected_center_limit_px=expected_center_limit_px)
             if (candidate is not None and
                     _local_annular_corrob(
                         gray, (x,y), candidate,
@@ -271,7 +279,8 @@ def detect(path, roi=DEFAULT_ROI, radius=(MIN_RADIUS, MAX_RADIUS), annotate=None
             circle = _hough(local, precision_x, precision_y, radius,
                             expected_center=expected_center,
                             expected_radius=expected_radius, coarse_center=coarse_center,
-                      ambiguous_selector=ambiguous_selector)
+                      ambiguous_selector=ambiguous_selector,
+                      expected_center_limit_px=expected_center_limit_px)
             if circle is not None:
                 hits.append((name, circle))
         if len(hits) < 3:
