@@ -198,7 +198,7 @@ class OfflineImageBootstrapTests(unittest.TestCase):
         self.write_manifest()
         outcome=replay_from_file(self.path)
         self.assertEqual(outcome['motion_correspondence'],
-                         'PROVISIONAL_UNTRUSTED_POSES')
+                         'PROVISIONAL_UNTRUSTED_POSES',msg=str(outcome))
         self.assertGreater(
             outcome['provisional_match']['distance_from_commissioned_px'],96.)
         self.assertFalse(outcome['printer_print_authorized'])
