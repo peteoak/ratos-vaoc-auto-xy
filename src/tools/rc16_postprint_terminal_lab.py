@@ -31,7 +31,12 @@ COMMAND = b'AUTOXY_POSTPRINT_SUCCESS_END'
 TRAILER = re.compile(
     rb'^\s*END_PRINT\s*(?:;[^\r\n]*)?$', re.I)
 HEADER_LINE = re.compile(rb'^\s*(?:;.*)?$', re.I)
-PROTECTED = re.compile(rb'^\s*AUTOXY_PRINT_BEGIN(?:\s|$)', re.I)
+PROTECTED_COMMANDS = (
+    b'AUTOXY_PRINT_BEGIN', b'AUTOXY_PRINT_PREPARE',
+    b'AUTOXY_PRINT_CALIBRATE', b'AUTOXY_PRINT_HOLD',
+    b'AUTOXY_PRINT_CHECK', b'AUTOXY_PRINT_FINISH',
+)
+OTHER_END = re.compile(rb'^\s*END_PRINT(?:\s|$)', re.I)
 UNTRUSTED = re.compile(rb'^\s*(?:AUTOXY_POSTPRINT_\w+|CANCEL_PRINT|'
                        rb'SDCARD_RESET_FILE|FIRMWARE_RESTART|RESTART)(?:\s|$)', re.I)
 NONCE = re.compile(r'^[a-f0-9]{64}$')
@@ -42,7 +47,7 @@ MAX_GCODE_LINES = 16_000_000
 def _inventory(path):
     before_hash = hashlib.sha256()
     marker_count=0
-    protected_count=0
+    protected_commands={name:[] for name in PROTECTED_COMMANDS}
     valid_ends=[]
     code_end_index=None
     count=0
@@ -65,7 +70,11 @@ def _inventory(path):
             if UNTRUSTED.match(plain):
                 raise Refuse('Unsafe postprint control or cancellation in prepared source')
             if plain==MARKER:marker_count+=1
-            if PROTECTED.match(plain):protected_count+=1
+            token=plain.strip().split(None,1)[0].upper() if plain.strip() else b''
+            if token in protected_commands:
+                protected_commands[token].append(count)
+            if OTHER_END.match(plain) and not TRAILER.fullmatch(plain):
+                raise Refuse('Invalid or parameterized END_PRINT command')
             if TRAILER.fullmatch(plain):
                 valid_ends.append(count)
             if not HEADER_LINE.fullmatch(plain):
@@ -74,8 +83,11 @@ def _inventory(path):
         if identity(before)!=identity(os.fstat(stream.fileno())) \
                 or identity(before)!=identity(path.stat()):
             raise Refuse('Prepared file changed while scanning postprint ending')
-    if marker_count!=1 or protected_count!=1:
-        raise Refuse('Postprint requires exactly one protected RC16 preheat start')
+    if (marker_count!=1 or
+            any(len(positions)!=1 for positions in protected_commands.values()) or
+            [protected_commands[name][0] for name in PROTECTED_COMMANDS] !=
+            sorted(protected_commands[name][0] for name in PROTECTED_COMMANDS)):
+        raise Refuse('Postprint requires exactly six ordered protected RC16 start gate commands')
     if len(valid_ends)!=1 or code_end_index != valid_ends[0]:
         raise Refuse('Expected exactly one final END_PRINT command after all other G-code')
     return before_hash.hexdigest(), before, valid_ends[0]
