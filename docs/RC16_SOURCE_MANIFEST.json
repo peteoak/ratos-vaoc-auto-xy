@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion. 2026-12-04 guarded exact pair config ZIP retirement after PC archive verification. 2026-12-21 read-only recent camera run evidence collector (no printer state changes). 2026-12-21 opt-in motion-proven image detection using existing same-run sweep frames plus strict double-frame confirmation; disabled by default pending printer qualification.",
+  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion. 2026-12-04 guarded exact pair config ZIP retirement after PC archive verification. 2026-12-21 read-only recent camera run evidence collector (no printer state changes). 2026-12-21 opt-in motion-proven image detection using existing same-run sweep frames plus strict double-frame confirmation; disabled by default pending printer qualification. Motion lab source is isolated under *_motion.py and does not alter historical pinned release sources.",
   "source_commit": "d0c9c286563c7b3ec3768a3c27f6dfa69b7dc21a",
   "controller_version": "0.5.0-rc16-dev1",
   "hash_algorithm": "git-blob-sha1",
@@ -34,13 +34,13 @@
     "scripts/rc16_vision_telemetry_refresh.py": "7c0c40e2ceb1163bdd956c1a8edb79b3c5a53487",
     "scripts/vision_env.py": "84cdcb501b31b10c56cb8ab669dcfea228a8b9fb",
     "src/auto_xy_commission_candidates_rc16.py": "27028efe316511ddce869685491b8228005e20ce",
-    "src/auto_xy_detector_rc16.py": "f44aa05cd0e1967d29d50dbf42f86e7f999816a5",
-    "src/auto_xy_gate_rc16.py": "897dc48d251f74c8b394c0563adb472e64041f25",
+    "src/auto_xy_detector_rc16.py": "2ab349d22b241e2962fc8a2972b2317fac76cfe1",
+    "src/auto_xy_gate_rc16.py": "f5649a22d754c3a4901faf59d7af73440dde1c0f",
     "src/auto_xy_ratos_handoff_rc16.py": "53b1674499aac78fdbe48563c1a89f7dd11600f4",
     "src/auto_xy_recommission_rc16.py": "45fb0706822df42eec5f51688facbf250aa81647",
     "src/auto_xy_reference_signature_rc16.py": "1350573fc9052a3ccd8639d2a109a1555964de97",
     "src/auto_xy_retention_rc16.py": "4952971240a17c187a7a80a5f696d4d520ea5fdc",
-    "src/auto_xy_vision_worker_rc16.py": "53d303d9b555b41285ef55bc076ae2beea242829",
+    "src/auto_xy_vision_worker_rc16.py": "a85e68d019a9317cde6ed6aaaba89f012ee8d99d",
     "src/tools/rc16_generated_retention.py": "6ea0cd231f42901700af70f3e1b6afd968717111",
     "src/tools/rc16_prepare_worker.py": "f85b20eb8ca28ecefa14fa065f0806de0bb402ec",
     "src/tools/rc16_recommission_worker.py": "73d9b940fe580eac33671b27e91c3f0c39d3fc30",
@@ -49,6 +49,9 @@
     "scripts/rc16_pc_network_backup.py": "42de92123a1656862824a75c5e2f1cbecd559ae6",
     "scripts/rc16_retire_archived_config_zips.py": "0f050f0dc183659b02e2ccee417e60f9df973aa6",
     "scripts/rc16_pc_verified_zip_retirement.py": "2d4afd0c4f59015bdff093ace35780b94ab8fd22",
-    "scripts/rc16_collect_recent_camera_runs.py": "8ff9ecd024eeed254bb7d16773c9fd678786d9aa"
+    "scripts/rc16_collect_recent_camera_runs.py": "8ff9ecd024eeed254bb7d16773c9fd678786d9aa",
+    "src/auto_xy_gate_rc16_motion.py": "325bcc1009bca5d906cc6fe7694abce7530ec30e",
+    "src/auto_xy_detector_rc16_motion.py": "f44aa05cd0e1967d29d50dbf42f86e7f999816a5",
+    "src/auto_xy_vision_worker_rc16_motion.py": "6ba2097c060c8bb339e971522b5796e96903b9f3"
   }
 }
