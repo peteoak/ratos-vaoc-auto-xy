@@ -128,8 +128,17 @@ def compare_two_rehomed_manifests(first_path, second_path,
             'Position NOT repeatable across two declared homing events')
     require(max(x_error,y_error)<=MAX_AXIS_VECTOR_DIFFERENCE_PX,
             'Camera motion vectors NOT repeatable across two homing events')
+    def _mean_pair(key):
+        av=pa[key]; bv=pb[key]
+        return [round((float(av[i])+float(bv[i]))/2, 3) for i in (0,1)]
     return {
         'status':'PROVISIONAL_REPEATABLE_IMAGE_SHIFT_NEEDS_REAL_HOMING_EVIDENCE',
+        'mean_reference_center_px':_mean_pair('reference_center_px'),
+        'mean_x_displacement_px':_mean_pair('x_displacement_px'),
+        'mean_y_displacement_px':_mean_pair('y_displacement_px'),
+        'camera_id':json_a['camera_id'],
+        'image_sha256_list':sorted(hashes_a | hashes_b),
+        'source_session_ids':[json_a['session_id'],json_b['session_id']],
         'tool':tool_a,
         'reference_spread_between_homes_px':round(reference_error,3),
         'x_vector_difference_px':round(x_error,3),
