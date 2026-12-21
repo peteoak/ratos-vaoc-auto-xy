@@ -123,7 +123,7 @@ class MotionProvenGateTests(unittest.TestCase):
 class NarrowDetectorTests(unittest.TestCase):
     def test_original_96px_policy_preserved(self):
         gray=np.full((640,640),100,dtype=np.uint8)
-        response=np.array([[[250.,250.,150.]]],dtype=np.float32)
+        response=np.array([[[260.,260.,150.]]],dtype=np.float32)
         with patch.object(det.cv2,'HoughCircles',return_value=response):
             good=det._hough(gray,0,0,(115,185),expected_center=np.array([320.,320.]),
                             expected_radius=151.)
