@@ -126,6 +126,16 @@ class AutoXYGate:
         self._endurance_request=None
         self._endurance_active=False
         self.commissioned_detector_guard=config.getboolean('commissioned_detector_guard',False)
+        # Disabled unless expressly enabled in a supervised RC16 installation.
+        # Only a demonstrated multi-frame, same-run motion prediction may
+        # replace the static 96px commissioned centre check, and then by a
+        # STRICTER 12px local check with fresh corroborating images.
+        self.motion_verified_guard=config.getboolean('motion_verified_guard',False)
+        if self.motion_verified_guard and (
+                not self.commissioned_detector_guard or
+                self.camera_detector_mode != 'two_stage_roi'):
+            raise config.error('motion_verified_guard requires commissioned two_stage_roi detection')
+        self._motion_x_zero={}
         if self.camera_detector_mode in ('two_stage','two_stage_roi') and not self.commissioned_detector_guard:
             raise config.error('two_stage detector requires commissioned_detector_guard: True')
         self.allow_experimental_alignment_writes=config.getboolean('allow_experimental_alignment_writes',False)
@@ -900,6 +910,7 @@ class AutoXYGate:
         flags={'--detector-mode':'detector_mode',
                '--expected-center':'expected_center',
                '--expected-radius':'expected_radius',
+               '--expected-center-limit-px':'expected_center_limit_px',
                '--registration-anchor':'registration_anchor',
                '--registration-anchor-center':'registration_anchor_center',
                '--expected-signature':'expected_signature'}
@@ -960,7 +971,8 @@ class AutoXYGate:
             self.reactor.pause(min(deadline,self.reactor.monotonic()+.05))
         raise VisionWorkerError('Persistent vision worker timed out')
 
-    def worker_capture(self,label,registration_anchor=None,wait_before=None):
+    def worker_capture(self,label,registration_anchor=None,wait_before=None,
+                       motion_center=None):
         self.ensure_ok()
         if self.tool()!=self.active: raise GateAbort('Unexpected selected tool')
         t_capture=time.monotonic()
@@ -985,6 +997,18 @@ class AutoXYGate:
                 radius=tool_entry.get('radius_px')
                 if center is None or radius is None:
                     raise GateAbort('Incomplete commissioning profile for detector guard')
+                if motion_center is not None:
+                    if not self.motion_verified_guard:
+                        raise GateAbort('Provisional motion centre without enabled guarded proof')
+                    if len(motion_center)!=2 or not all(math.isfinite(float(v)) for v in motion_center):
+                        raise GateAbort('Nonfinite motion-predicted nozzle centre')
+                    # The motion model supplies a candidate window only after
+                    # the controller has measured the requisite first poses.
+                    # This is NOT a new commissioned reference.
+                    if norm(vecsub(motion_center,center))>248.:
+                        raise GateAbort('Predicted nozzle is outside movement-aware commissioned envelope')
+                    center=motion_center
+                    cmd.extend(['--expected-center-limit-px','12.0'])
                 cmd.extend(['--expected-center',','.join(str(v) for v in center),
                             '--expected-radius',str(radius)])
                 appearance=tool_entry.get('appearance_signature')
@@ -1024,6 +1048,8 @@ class AutoXYGate:
                 point=[float(x) for x in data['center_px']]
                 if len(point)!=2 or not all(math.isfinite(x) for x in point):
                     raise ValueError('Invalid image centre')
+                if motion_center is not None and norm(vecsub(point,motion_center))>12.:
+                    raise ValueError('Motion-predicted nozzle centre differs by more than 12px')
                 if self._commission_data:
                     tool_entry=self._commission_data['tool%d'%self.active]
                     if abs(float(data['radius_px'])-float(tool_entry['radius_px']))>18.:
@@ -1118,6 +1144,8 @@ class AutoXYGate:
                             camera_http_attempts=http_attempts,
                             camera_http_retry_statuses=http_statuses,
                             photo_reference_available=data.get('photo_reference_available'),
+                            **({'motion_provisional_center_px':list(motion_center),
+                                'motion_centre_limit_px':12.0} if motion_center is not None else {}),
                             **({'camera_diagnostics':capture_diag} if capture_diag is not None else {}))
                 self.report.setdefault('timings',[]).append(
                     {'kind':'capture','label':label,
@@ -1202,6 +1230,76 @@ class AutoXYGate:
         mean=avg(samples)
         scatter=max(norm(vecsub(s,mean)) for s in samples)
         return mean,scatter
+
+    def _motion_prediction_for_sample(self,tool,axis,d,points):
+        """A provisional predicted centre, never a new commissioned reference.
+
+        Uses two already-accepted positions from this axis, or a fully
+        validated T0-Y vector with T1's fresh, independently commissioned
+        X-zero capture. No previous-print offsets or motion references.
+        """
+        if not self.motion_verified_guard:
+            return None
+        predicted=None
+        provenance=None
+        if d==.2 and len(points)==2 and points[0][0]==-.2 and points[1][0]==0.:
+            pminus,pzero=points[0][1],points[1][1]
+            travelled=norm(vecsub(pzero,pminus))
+            if not 26.<=travelled<=140.:
+                raise GateAbort('Camera nozzle motion inconsistent with commanded 0.2mm axis step')
+            predicted=vecadd(pzero,vecsub(pzero,pminus))
+            provenance='two_accepted_axis_positions'
+        elif tool==1 and axis=='y' and d==-.2:
+            t0_axis=(getattr(self,'_scale_axis_baselines',{}).get(0) or {}).get('y')
+            t1_zero=getattr(self,'_motion_x_zero',{}).get(1)
+            if t0_axis is not None and t1_zero is not None:
+                slope=t0_axis['slope']
+                if not 130.<=norm(slope)<=700.:
+                    raise GateAbort('Prior T0 Y scale is not a proven usable movement vector')
+                predicted=vecadd(t1_zero,vecmul(slope,-.2))
+                provenance='verified_t0_y_vector_plus_t1_x_zero'
+        if predicted is None:
+            return None
+        if not all(math.isfinite(float(x)) for x in predicted):
+            raise GateAbort('Motion projection is not finite')
+        commissioned=self._commission_data['tool%d'%tool]['registration_center_px']
+        if norm(vecsub(predicted,commissioned))>248.:
+            raise GateAbort('Motion projection exceeds commissioned physical envelope')
+        # The original detector still handles positions comfortably inside
+        # its stationary 96px window, without extra captures.
+        if norm(vecsub(predicted,commissioned))<=84.:
+            return None
+        return {'center':predicted,'source':provenance,'tool':tool,
+                'axis':axis,'position_mm':d}
+
+    def _confirmed_motion_capture(self,label,registration_anchor,projection):
+        """Two independent fresh images at a fixed pose before accepting a
+        provisionally extended centre, rejecting unstable filament blobs.
+        """
+        target=projection['center']
+        first=self.worker_capture(label,registration_anchor=registration_anchor,
+                                  motion_center=target)
+        first_report=self.report['captures'][-1]
+        second=self.worker_capture(label+'_motion_confirm',
+                                   registration_anchor=registration_anchor,
+                                   wait_before=self.camera_pair_gap,
+                                   motion_center=target)
+        second_report=self.report['captures'][-1]
+        separation=norm(vecsub(first,second))
+        radius_delta=abs(float(first_report['radius_px'])-float(second_report['radius_px']))
+        if separation>8. or radius_delta>8.:
+            raise GateAbort('Motion-referenced nozzle identity inconsistent between fresh frames '
+                            '(centre %.2fpx, radius %.2fpx)'%(separation,radius_delta))
+        result=avg([first,second])
+        self.record('motion_guard_proofs',label=label,tool=projection['tool'],
+                    axis=projection['axis'],position_mm=projection['position_mm'],
+                    source=projection['source'],predicted_center_px=list(target),
+                    accepted_center_px=result,
+                    confirmation_centre_spread_px=separation,
+                    confirmation_radius_spread_px=radius_delta,
+                    image_labels=[label,label+'_motion_confirm'])
+        return result
+
     def _capture_scale_axis(self,tool,axis,label_prefix='cal'):
         # Same proven three-position, full-resolution camera scale fit.
         # Rechecks use the exact same movement and physical safety envelope.
@@ -1213,7 +1311,15 @@ class AutoXYGate:
         for d in (-.2,0.,.2):
             self.move(axis,d)
             label='%s_t%d_%s_%+.1f'%(label_prefix,tool,axis,d)
-            c=self.worker_capture(label,registration_anchor=registration_anchor)
+            projection=self._motion_prediction_for_sample(tool,axis,d,points)
+            if projection is not None:
+                c=self._confirmed_motion_capture(label,registration_anchor,projection)
+            else:
+                c=self.worker_capture(label,registration_anchor=registration_anchor)
+            if self.motion_verified_guard and axis=='x' and d==0.:
+                # This is a fresh per-tool, per-run image at the reference
+                # pose, independently accepted by the original 96px guard.
+                self._motion_x_zero[tool]=list(c)
             if self.camera_registration_enabled:
                 capture=self.report['captures'][-1]
                 registration_anchor=(capture['image'],list(c))
@@ -2094,6 +2200,8 @@ class AutoXYGate:
         self.delta=list(retry_ctx['delta']) if retry_ctx else [0.,0.]
         self.active=retry_ctx['active'] if retry_ctx else 0
         self.count=0
+        self._motion_x_zero={}
+        self._scale_axis_baselines={}
         self._diag_last_motion_completed_s=None
         self._diag_previous_snapshot_started_s=None
         self.needs_reconcile=bool(retry_ctx and maximum(vecsub(retry_ctx['expected_offsets'],retry_ctx['initial_offsets']))>1e-6)
