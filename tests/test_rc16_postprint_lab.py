@@ -269,6 +269,78 @@ class PostprintOptInTests(unittest.TestCase):
         self.assertFalse(r['automatic_retry'])
         self.assertFalse(self.s.status()['active'])
 
+    def test_owner_supervised_clearance_ack_is_one_shot(self):
+        self.s.arm_next(printer_idle=True,supervised_operator_clearance_ack=True)
+        self.assertTrue(self.s.status()['supervised_owner_clearance_ack'])
+        binding=self.s.begin(**self.start)
+        self.assertTrue(binding['armed'])
+        self.assertFalse(self.s.status()['supervised_owner_clearance_ack'])
+        receipt={
+            'owner_acknowledged_before_start':True,
+            'owner_supervised_test':True,
+            'print_session_generation':self.s._active['generation'],
+        }
+        self.marker()
+        decision=self.preflight(travel_clearance_receipt=receipt)
+        self.assertEqual(decision['clearance_mode'],'OWNER_SUPERVISED_ACK')
+        self.assertFalse(decision['printer_motion_authorized'])
+        data=self.finish(travel_clearance_receipt=receipt)
+        self.assertEqual(data['status'],'PASS')
+        self.assertEqual(data['clearance_basis'],'OWNER_SUPERVISED_ACK')
+        self.assertFalse(data['mechanical_clearance_independently_verified'])
+
+    def test_owner_supervised_clearance_ack_only_without_print_fails(self):
+        self.s.arm_next(printer_idle=True,supervised_operator_clearance_ack=True)
+        self.s.off()
+        self.assertFalse(self.s.status()['supervised_owner_clearance_ack'])
+        self.s.arm_next(printer_idle=True)
+        self.s.begin(**self.start)
+        self.marker()
+        receipt={
+            'owner_acknowledged_before_start':True,
+            'owner_supervised_test':True,
+            'print_session_generation':self.s._active['generation'],
+        }
+        self.assertEqual(self.preflight(travel_clearance_receipt=receipt)['evidence'],
+                         'REFUSED')
+
+    def test_owner_supervised_confirmation_must_match_generation(self):
+        self.s.arm_next(printer_idle=True,supervised_operator_clearance_ack=True)
+        self.s.begin(**self.start)
+        self.marker()
+        receipt={
+            'owner_acknowledged_before_start':True,
+            'owner_supervised_test':True,
+            'print_session_generation':self.s._active['generation']-1,
+        }
+        self.assertEqual(self.preflight(travel_clearance_receipt=receipt)['evidence'],
+                         'REFUSED')
+
+    def test_owner_supervised_mode_does_not_bypass_core_safety(self):
+        for bad in ({'motors_enabled':False},{'homing_epoch':'newhome_002'},
+                    {'camera_temperature_safe':False},{'autoxy_fault':True},
+                    {'status':'cancelled'},{'vaoc_active':True},
+                    {'current_offsets':[0,0]}):
+            self.s=post.PostPrintSession()
+            self.s.arm_next(printer_idle=True,supervised_operator_clearance_ack=True)
+            self.s.begin(**self.start)
+            self.marker()
+            receipt={
+                'owner_acknowledged_before_start':True,
+                'owner_supervised_test':True,
+                'print_session_generation':self.s._active['generation'],
+            }
+            self.assertEqual(self.preflight(travel_clearance_receipt=receipt,
+                                            **bad)['evidence'],'REFUSED')
+
+    def test_owner_ack_was_not_a_print_auth_or_motion_permission(self):
+        decision=self.s.arm_next(printer_idle=True,supervised_operator_clearance_ack=True)
+        self.assertNotIn('printer_motion_authorized',decision)
+        self.assertFalse(self.s.status()['active'])
+        self.assertFalse(self.s.status()['last_result'])
+        self.s.abandon()
+        self.assertFalse(self.s.status()['next_print_armed'])
+
     def test_one_use_toggle_does_not_survive_new_process(self):
         self.s.arm_next(printer_idle=True)
         fresh=post.PostPrintSession()
