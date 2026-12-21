@@ -64,3 +64,25 @@ Use this **offline** command (no printer actions):
 The additional comparison checks whether the two independently tracked zero centres agree within 8px and both observed 0.25mm X/Y image movement vectors agree within 12px. Divergence indicates that repeatability is not proven; if repeatable, the response is still PROVISIONAL_REPEATABLE_IMAGE_SHIFT_NEEDS_REAL_HOMING_EVIDENCE and explicitly printer_print_authorized=false.
 
 **Critical limitation:** The manifests merely *declare* the commanded poses, homing epochs, camera identity and temperatures. This cannot prove an endstop actually switched, the motors stayed enabled, the nozzle was mechanically seated, or that a photograph was taken after motion completed. A controller-produced signed/time-stamped physical pose/motor/homing trace would be necessary for a qualified live decision. No part of this offline replay loosens the production 96px commissioned initial limit or changes the PR #29 experimental 12px later-sweep path.
+
+
+### Cold/hot displacement versus imperfect homing (experimental offline study)
+
+Once four separately declared homing sessions have been captured **for one tool** (two at a stabilized cold plateau, two at a stabilized hot plateau; each session has four fresh camera JPEGs), the offline analysis can first refuse unreliable within-temperature homing and then describe the observed cold-to-hot camera shift. Supply full private paths to the four replay manifests:
+
+    python3 -B scripts/rc16_bootstrap_thermal_compare.py \
+      --t0-cold-a /PRIVATE/t0_cold_home_a/replay.json \
+      --t0-cold-b /PRIVATE/t0_cold_home_b/replay.json \
+      --t0-hot-a /PRIVATE/t0_hot_home_a/replay.json \
+      --t0-hot-b /PRIVATE/t0_hot_home_b/replay.json
+
+Add four corresponding --t1-cold-a/--t1-cold-b/--t1-hot-a/--t1-hot-b paths for T1. This permits a camera-relative **common versus differential tool shift** comparison under matching temperature plateaus. A one-tool result must never be described as common-mode; a two-tool common image displacement is still not proof of thermal expansion.
+
+The analyzer checks:
+- Within each plateau: same camera profile, eight distinct image files, two separately declared homes, centre repeatability ≤8px and X/Y vector repeatability ≤12px, temperatures within 2°C bed and 5°C nozzles.
+- Across plateaus: four distinct replay sessions/home epochs, 16 unique images per tool, and at least a declared 10°C bed or 25°C target tool-nozzle change. Unstable geometry remains flagged.
+- With both tools: identical declared camera ID and matching cold/hot bed and nozzle plateau; overlap of T0/T1 manifests, images, sessions or home epochs is refused. The signed differential vector is T1's optical hot-minus-cold shift minus T0's, not an inferred mechanical nozzle offset.
+
+The returned JSON states OBSERVATIONAL_OFFLINE_TEMPERATURE_DISPLACEMENT_ONLY and records the shift magnitude, whether it exceeds the original 96px **image** window, motion-vector consistency, and (for two tools) an observational common-versus-differential pattern. **No print may be authorized based on these findings**, nor should a large shift trigger automatic recommissioning or a stored-offset change.
+
+The temperature values, camera ID, endstop/home events and pose declarations supplied with the images are not hardware-authenticated. In actual qualification these must be linked to contemporaneous Klipper motor/homing/position/temperature receipts; test temperature plateaus separately, and do not equate image-space displacement with safe homing precision. A stationary camera artifact and a bright deposit traveling with the nozzle are different threats. Proper nozzle identity evidence remains required.
