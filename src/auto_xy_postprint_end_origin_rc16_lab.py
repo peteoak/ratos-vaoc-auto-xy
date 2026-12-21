@@ -63,64 +63,44 @@ class PostPrintEndOrigin:
         self._cancel_requested=True
         self._last_status=reason
 
-    def enter_success_end(self, *, nonce, file_sha256, filename, from_sd_file,
-                          status, native_end_print):
-        """Wrap the original RatOS END_PRINT; always invoke it exactly once.
-
-        The hook may run only during this explicit call and after the adapter
-        proves the same file is still executing. CANCEL_PRINT calls original
-        END_PRINT directly and cannot create this scope by itself.
-        """
-        require(callable(native_end_print),"Native END_PRINT callable missing")
-        accepted=False
-        error=None
-        try:
-            bound=self._bound
-            if (bound is None or self._end_origin_consumed
-                    or self._cancel_requested or self._in_success_end
-                    or from_sd_file is not True or status != "printing"):
-                error="Missing trustworthy selected-file success-end context"
-            elif not (isinstance(nonce,str) and isinstance(file_sha256,str)
-                    and isinstance(filename,str)
-                    and hmac.compare_digest(nonce,bound[0])
-                    and hmac.compare_digest(file_sha256,bound[1])
-                    and filename==bound[2]):
-                error="Protected terminal token or selected file identity changed"
-            else:
-                accepted=True
-                self._in_success_end=True
-                self._end_origin_consumed=True
-                self._last_status="AUTHENTICATED_ORIGIN_FOR_END_HOOK"
-                # The scope remains active solely while calling native END_PRINT;
-                # it expires even if native macro / diagnostics raises.
-            return accepted
-        finally:
-            # This function deliberately defers actual END_PRINT execution to
-            # the wrapper method below to keep a tightly controlled scope.
-            pass
+    def _validate_success_source(self, *, nonce, file_sha256, filename,
+                                 from_sd_file, status):
+        bound=self._bound
+        require(bound is not None and not self._cancel_requested
+                and not self._end_origin_consumed and not self._in_success_end,
+                "No unconsumed protected print or cancellation pending")
+        require(from_sd_file is True and status == "printing"
+                and isinstance(nonce,str) and isinstance(file_sha256,str)
+                and isinstance(filename,str)
+                and hmac.compare_digest(nonce,bound[0])
+                and hmac.compare_digest(file_sha256,bound[1])
+                and filename==bound[2],
+                "Untrusted terminal command, file identity or success nonce")
 
     def run_success_end(self, *, nonce, file_sha256, filename, from_sd_file,
                         status, native_end_print):
-        accepted=False
-        reason=None
+        """Protected generated-file SUCCESS route only.
+
+        Never invoke END_PRINT for an untrusted console command, changed file,
+        canceled print or stale token: that would turn an invalid command into
+        an arbitrary print-cancel capability. An accepted terminal MUST invoke
+        the normal native END_PRINT exactly once, even if that call raises.
+        """
+        require(callable(native_end_print),"Native END_PRINT callable missing")
+        self._validate_success_source(
+            nonce=nonce,file_sha256=file_sha256,filename=filename,
+            from_sd_file=from_sd_file,status=status)
+        self._end_origin_consumed=True
+        self._in_success_end=True
+        self._last_status="AUTHENTICATED_ORIGIN_FOR_END_HOOK"
         try:
-            accepted=self.enter_success_end(
-                nonce=nonce,file_sha256=file_sha256,filename=filename,
-                from_sd_file=from_sd_file,status=status,
-                native_end_print=native_end_print)
-            if not accepted:
-                reason="Untrusted success-end marker; native END_PRINT will continue"
-            return {"eligible_for_diagnostic_hook":accepted,
-                    "reason":reason,
+            native_end_print()
+            return {"eligible_for_diagnostic_hook":True,
                     "native_end_print_called":True}
         finally:
-            try:
-                native_end_print()
-            finally:
-                self._in_success_end=False
-                self._bound=None
-                self._last_status=("COMPLETION_END_CALLED" if accepted
-                                   else "UNTRUSTED_END_FINISHED")
+            self._in_success_end=False
+            self._bound=None
+            self._last_status="COMPLETION_END_CALLED"
 
     def hook_readonly(self, *, cancellation_invalidation_confirmed,
                       still_same_file, motors_enabled, vaoc_inactive,
