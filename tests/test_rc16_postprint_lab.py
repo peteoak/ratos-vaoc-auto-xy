@@ -93,6 +93,7 @@ class PostprintOptInTests(unittest.TestCase):
             self.assertFalse(session.begin(**data)['armed'])
             self.assertFalse(session.status()['active'])
             self.assertEqual(session.status()['last_result'],'SKIPPED')
+            self.assertFalse(session._last['print_already_manufactured'])
             self.assertFalse(session.status()['next_print_armed'])
 
     def test_unverified_start_must_not_get_rerun_from_old_calibration(self):
@@ -116,6 +117,7 @@ class PostprintOptInTests(unittest.TestCase):
         self.arm()
         r=self.s.abandon()
         self.assertEqual(r['status'],'NOT_RUN')
+        self.assertFalse(r['print_already_manufactured'])
         self.assertFalse(self.s.status()['active'])
         self.assertFalse(self.s.status()['next_print_armed'])
 
