@@ -250,6 +250,7 @@ class PostPrintSession:
                homing_epoch, current_offsets, vaoc_active, autoxy_fault,
                travel_clearance_receipt, camera_temperature_safe,
                captured_readings, camera_identity_verified,
+               camera_capture_evidence=None,
                now_monotonic=None, measurement_latency_s=0.0):
         """Called before native parking/M84; *never* raises for unsafe status.
 
@@ -278,6 +279,27 @@ class PostPrintSession:
             require(isinstance(captured_readings,(list,tuple))
                     and len(captured_readings)==2,
                     "Two separately captured post-print images/measurements required")
+            # At least two distinct independently measured T0/T1 image
+            # pairs; refusing reused JPEGs and synthetic repeated readings.
+            require(isinstance(camera_capture_evidence,(list,tuple))
+                    and len(camera_capture_evidence)==2,
+                    "Two fresh T0/T1 camera evidence pairs required")
+            digests=[]
+            capture_times=[]
+            for pair in camera_capture_evidence:
+                require(isinstance(pair,Mapping)
+                        and set(pair)=={"t0_sha256","t1_sha256",
+                                      "completed_monotonic_s"},
+                        "Missing complete raw camera capture provenance")
+                digests.extend([digest(pair["t0_sha256"]),
+                                digest(pair["t1_sha256"])])
+                tm=pair["completed_monotonic_s"]
+                require(type(tm) in (int,float) and math.isfinite(tm)
+                        and tm>=0,"Invalid camera capture timestamp")
+                capture_times.append(float(tm))
+            require(len(set(digests))==4,"Post-print measurements reused a camera frame")
+            require(.25<=capture_times[1]-capture_times[0]<=120.,
+                    "Repeated post-print camera checks were not independently timed")
             a,b=(point(row,"fresh post-print XY error")
                  for row in captured_readings)
             # No correction/offset write exists here, no live print resume.
@@ -291,6 +313,10 @@ class PostPrintSession:
                 state="PASS"
                 description="Post-print nozzle XY alignment reverified in tolerance"
             result=_report(state,description,baseline=active["baseline"],post=(a,b))
+            result["postprint_capture_sha256"]=[{
+                "t0_sha256":camera_capture_evidence[i]["t0_sha256"],
+                "t1_sha256":camera_capture_evidence[i]["t1_sha256"]
+            } for i in range(2)]
         except (PostPrintRefused,TypeError,ValueError,KeyError) as exc:
             result=_report("NOT_RUN","Post-print measurement was unsafe or incomplete",
                            reason=str(exc))
