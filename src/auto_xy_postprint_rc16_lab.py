@@ -59,7 +59,7 @@ def _rounded(pair):
 
 
 def _report(status, detail, *, token=None, baseline=None, post=None,
-            reason=None, context=None):
+            reason=None, context=None, print_already_manufactured=True):
     out={
         "schema": 1,
         "feature": "RC16_POSTPRINT_XY_DIAGNOSTIC_LAB",
@@ -67,7 +67,7 @@ def _report(status, detail, *, token=None, baseline=None, post=None,
         "reason": str(reason or ""),
         "detail": detail,
         "capture_context": dict(context or {}),
-        "print_already_manufactured": True,
+        "print_already_manufactured": print_already_manufactured,
         "printer_print_authorized": False,
         "saved_offsets_modified": False,
         "commissioning_modified": False,
@@ -133,11 +133,11 @@ class PostPrintSession:
         self._armed=False
         if (mode!="INDEPENDENT" or toolshifts==0):
             self._last=_report("SKIPPED","Next print did not use independent dual-tool IDEX",
-                               reason="NON_DUAL_TOOL")
+                               reason="NON_DUAL_TOOL",print_already_manufactured=False)
             return {"armed":False,"result":"SKIPPED_NON_DUAL_TOOL"}
         if source!="protected_virtual_sd" or print_start_verified is not True:
             self._last=_report("SKIPPED","No trusted new start-of-print alignment",
-                               reason="NO_VERIFIED_START")
+                               reason="NO_VERIFIED_START",print_already_manufactured=False)
             return {"armed":False,"result":"SKIPPED_UNVERIFIED_START"}
         baseline=point(baseline_xy_mm,"same-print pre-print verified XY error")
         offsets=point(initial_offsets,"saved X/Y offsets")
@@ -172,7 +172,7 @@ class PostPrintSession:
         if self._active is not None:
             self._last=_report("NOT_RUN",
                     "Original print was cancelled, reset or no longer safe",
-                    reason=reason)
+                    reason=reason,print_already_manufactured=False)
             self._active=None
         return self._last
 
