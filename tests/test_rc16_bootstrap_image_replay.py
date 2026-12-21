@@ -186,6 +186,26 @@ class OfflineImageBootstrapTests(unittest.TestCase):
                 self.assertEqual(rows,[])
                 self.assertEqual(stats['hough_raw_candidates'],0)
 
+    def test_real_opencv_hough_plus_annular_four_pose_synthetic_rims(self):
+        """Actual OpenCV, not mocked detector. Still NOT real printer photos."""
+        points=[(640,500),(565,500),(640,425),(642,501)]
+        for index,label in enumerate(LABELS):
+            frame=np.full((1000,1200,3),96,dtype=np.uint8)
+            cv2.circle(frame,points[index],151,(10,10,10),7,cv2.LINE_AA)
+            cv2.circle(frame,points[index],53,(25,25,25),3,cv2.LINE_AA)
+            self.assertTrue(cv2.imwrite(str(self.root/(label+'.jpg')),frame))
+        self.manifest['commissioned_center_px']=[500.,500.]
+        self.write_manifest()
+        outcome=replay_from_file(self.path)
+        self.assertEqual(outcome['motion_correspondence'],
+                         'PROVISIONAL_UNTRUSTED_POSES')
+        self.assertGreater(
+            outcome['provisional_match']['distance_from_commissioned_px'],96.)
+        self.assertFalse(outcome['printer_print_authorized'])
+        for label in LABELS:
+            self.assertGreaterEqual(
+                outcome['images'][label]['detector']['independently_annular_supported'],1)
+
     def test_no_candidate_in_motion_frame_refuses(self):
         def one_missing(frame,*,label,**kwargs):
             if label=='y_negative':
