@@ -3,7 +3,7 @@
 # GPLv3-compatible extension: no third-party dependencies in Klipper Python.
 # Camera/OpenCV execution occurs in a separate venv subprocess while the
 # Klipper reactor is yielded, so MCU communications remain serviced.
-import json, math, os, subprocess, time, logging, sys, csv, io, html
+import json, math, os, subprocess, time, logging, sys, csv, io, html, re
 
 RELEASE_VERSION = "0.5.0-rc16-motion-lab1"
 
@@ -28,6 +28,101 @@ def solve(m,v):
     return [(v[0]*m[1][1]-v[1]*m[0][1])/d,
             (m[0][0]*v[1]-m[1][0]*v[0])/d]
 def avg(vs): return [sum(x[i] for x in vs)/len(vs) for i in (0,1)]
+
+
+
+def _safe_recovery_prompt_text(value, limit=170):
+    """Bounded display-only text. Never allow Mainsail action delimiters or
+    untrusted worker messages to introduce additional prompt controls."""
+    cleaned=''.join(ch if 32<=ord(ch)<=126 and ch not in '|<>'
+                    else ' ' for ch in str(value or ''))
+    return ' '.join(cleaned.split())[:limit]
+
+
+def _auto_xy_fault_details(reason, report):
+    """Classify known report messages for operators; never make safety decisions.
+
+    Existing detectors cannot independently distinguish an obscured rim from
+    a true nozzle outside the commissioned region. Do not claim one cause.
+    """
+    reason=str(reason or '')
+    report=report if isinstance(report,dict) else {}
+    stage=''
+    attempts=[]
+    if reason.startswith('Camera/nozzle detection failed at '):
+        stage=reason.split('Camera/nozzle detection failed at ',1)[1].split(':',1)[0]
+        stage=_safe_recovery_prompt_text(stage,54)
+        if not re.fullmatch(r'[A-Za-z0-9_+.-]{1,54}',stage):
+            stage='Unknown camera stage'
+        raw=report.get('capture_failures') or []
+        if isinstance(raw,list):
+            for row in raw[-8:]:
+                if isinstance(row,dict) and str(row.get('label',''))==stage:
+                    attempts.append(str(row.get('message') or '').lower())
+        if not attempts:
+            attempts=[reason.lower()]
+        joined=' '.join(attempts)
+        if any(x in joined for x in ('timed out','http error','http 500','http 502',
+                                     'http 503','http 504','connection refused',
+                                     'snapshot was missing','camera snapshot',
+                                     'connection reset','camera unavailable')):
+            kind='CAMERA_CAPTURE_FAILED'
+            summary='Camera did not supply a reliable image.'
+            explanation='Camera connection, HTTP response or snapshot quality failed.'
+            advice='Check camera connection/service. Do not touch the carriage; retry only after recovery.'
+        elif 'ambiguous' in joined or 'multiple nozzle' in joined or '2 nozzle-sized' in joined:
+            kind='NOZZLE_AMBIGUOUS'
+            summary='More than one nozzle-like circle passed initial detection.'
+            explanation='The camera could not reliably distinguish nozzle geometry from another circle.'
+            advice='Inspect image for reflections or filament. Do not force a candidate; retry once if safely corrected.'
+        elif 'radius invalid' in joined or 'radius' in joined and 'mismatch' in joined:
+            kind='NOZZLE_RADIUS_MISMATCH'
+            summary='Detected circle did not match the commissioned nozzle size.'
+            explanation='Wrong feature, changed view or filament may be affecting the detected rim.'
+            advice='Inspect nozzle and camera. Do not change commissioning or move the carriage while held.'
+        else:
+            kind='NOZZLE_RIM_NOT_CONFIRMED'
+            summary='No trustworthy nozzle rim was confirmed in two attempts.'
+            explanation=('Filament may obscure the rim, OR the nozzle may be outside '
+                         'the expected camera position; the current detector cannot tell which.')
+            advice=('Inspect the saved image and nozzle. Clear loose ooze only if safe '
+                    'without moving the carriage or changing heater settings.')
+    elif reason.startswith('MEASURE_ONLY alignment outside tolerance'):
+        kind='ALIGNMENT_NOT_VERIFIED'
+        summary='Camera alignment was outside tolerance or unstable.'
+        explanation='Repeated XY measurements did not agree sufficiently for print authorization.'
+        advice='Check nozzle seating and manual VAOC. Do not bypass the protected hold.'
+    elif reason.startswith(('Camera scale fit/zero repeatability failed',
+                            'Camera scale targeted recheck',
+                            'T0/T1 camera scale disagreement')):
+        kind='CAMERA_SCALE_INCONSISTENT'
+        summary='Measured nozzle movement or camera scale was inconsistent.'
+        explanation='Motion geometry or T0/T1 scale checks did not repeat accurately.'
+        advice='Check homing, carriage seating and camera mounting. Do not force an offset correction.'
+    elif reason.startswith(('Camera return/scatter exceeds tolerance',
+                            'Initial toolshift settling failed:')):
+        kind='POSITION_NOT_REPEATABLE'
+        summary='Nozzle return position or tool seating was not repeatable.'
+        explanation='Independent camera checks disagreed beyond the allowed tolerance.'
+        advice='Inspect mechanics and homing. Do not move the carriage while a held print exists.'
+    elif reason.startswith(('Verification limit reached','Correction limit reached',
+                            'Calibration did not converge')):
+        kind='ALIGNMENT_NOT_CONVERGED'
+        summary='Automatic XY alignment could not be verified.'
+        explanation='The correction/verification budget was exhausted safely.'
+        advice='Inspect nozzle, camera and tool seating; native manual VAOC may be required.'
+    else:
+        kind='AUTOXY_UNCLASSIFIED_FAULT'
+        summary='AutoXY stopped without a classified camera measurement.'
+        explanation='Check the AutoXY console and report.json for the exact recorded reason.'
+        advice='Do not retry unless the existing guarded recovery path explicitly offers it.'
+    return {
+        'code':kind,
+        'stage':stage,
+        'summary':_safe_recovery_prompt_text(summary),
+        'explanation':_safe_recovery_prompt_text(explanation),
+        'advice':_safe_recovery_prompt_text(advice),
+    }
 
 
 class _RetryGcmd:
@@ -1762,6 +1857,13 @@ class AutoXYGate:
                 emit('// action:prompt_text Standalone AutoXY calibration stopped. No original print is held to resume.')
             else:
                 emit('// action:prompt_text Original print ABORTED. Do not resume it.')
+            detail=_auto_xy_fault_details(self.report.get('error'),self.report)
+            emit('// action:prompt_text Fault: '+detail['code'])
+            if detail['stage']:
+                emit('// action:prompt_text At: '+detail['stage'])
+            emit('// action:prompt_text '+detail['summary'])
+            emit('// action:prompt_text '+detail['explanation'])
+            emit('// action:prompt_text Next: '+detail['advice'])
             if retry_possible:
                 emit('// action:prompt_text One fresh calibration can reuse the ACTIVE VAOC session.')
                 emit('// action:prompt_text Wait until the old print is no longer active. Do NOT exit VAOC or acknowledge the fault before retry.')
@@ -2748,16 +2850,29 @@ class AutoXYGate:
         if page=='retry':
             emit('// action:prompt_begin AutoXY calibration retry available')
             emit('// action:prompt_text Original print HELD after heatsoak. No print was cancelled.')
-            emit('// action:prompt_text '+self._protected_failure_description())
+            detail=_auto_xy_fault_details((self._protected_session or {}).get('reason'),self.report)
+            emit('// action:prompt_text Fault: '+detail['code'])
+            if detail['stage']:
+                emit('// action:prompt_text At: '+detail['stage'])
+            emit('// action:prompt_text '+detail['summary'])
+            emit('// action:prompt_text '+detail['explanation'])
+            emit('// action:prompt_text Next: '+detail['advice'])
+            emit('// action:prompt_text Retry only if safe. The retry is operator-started, once; never automatic on cleaning.')
             emit('// action:prompt_text Retry AutoXY once or use native manual VAOC.')
             emit('// action:prompt_text Do NOT use normal RESUME or M24.')
             emit('// action:prompt_button Start native VAOC instead|AUTOXY_MANUAL_START|secondary')
             emit('// action:prompt_button Cancel held print|CANCEL_PRINT|error')
-            emit('// action:prompt_footer_button Retry AutoXY once|AUTOXY_PRINT_RETRY|primary')
+            emit('// action:prompt_footer_button Recheck nozzle then retry AutoXY once|AUTOXY_PRINT_RETRY|primary')
         elif page=='initial':
             emit('// action:prompt_begin AutoXY manual VAOC required')
             emit('// action:prompt_text Original print HELD after heatsoak; do not use normal RESUME or M24.')
-            emit('// action:prompt_text '+self._protected_failure_description())
+            detail=_auto_xy_fault_details((self._protected_session or {}).get('reason'),self.report)
+            emit('// action:prompt_text Fault: '+detail['code'])
+            if detail['stage']:
+                emit('// action:prompt_text At: '+detail['stage'])
+            emit('// action:prompt_text '+detail['summary'])
+            emit('// action:prompt_text '+detail['explanation'])
+            emit('// action:prompt_text Next: '+detail['advice'])
             emit('// action:prompt_text Start native RatOS VAOC. This prompt will close so you can use its controls.')
             emit('// action:prompt_text Stay with the heated printer. Cancel if you cannot safely finish.')
             emit('// action:prompt_button Cancel held print|CANCEL_PRINT|error')
