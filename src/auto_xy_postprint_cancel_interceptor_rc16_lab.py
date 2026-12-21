@@ -17,6 +17,9 @@ class CancelInterceptorRefused(ValueError):
     pass
 
 
+import logging
+
+
 class CancelIntentInterceptor:
     def __init__(self, dispatch, on_cancel):
         if not callable(on_cancel):
@@ -25,11 +28,12 @@ class CancelIntentInterceptor:
         self.on_cancel=on_cancel
         self.original=None
         self.wrapper=None
+        self.failed=False
 
     def healthy(self):
         ready=getattr(self.dispatch,'ready_gcode_handlers',None)
         current=getattr(self.dispatch,'gcode_handlers',None)
-        return (self.wrapper is not None and isinstance(ready,dict)
+        return (self.wrapper is not None and not self.failed and isinstance(ready,dict)
                 and isinstance(current,dict)
                 and ready.get('CANCEL_PRINT') is self.wrapper
                 and current.get('CANCEL_PRINT') is self.wrapper)
@@ -45,15 +49,18 @@ class CancelIntentInterceptor:
         native=ready.get('CANCEL_PRINT')
         if not callable(native):
             raise CancelInterceptorRefused('Native RatOS cancellation handler missing')
-        # Idempotent atomic dictionary assignment; the original handler
-        # remains callable, its G-code macro is not copied or replaced.
+        # Atomic handler assignment; the native handler still executes
+        # once, even if the optional diagnostic invalidation callback fails.
+        self.failed=False
         def wrapper(gcmd):
-            # Always invalidate FIRST; even an exception cannot let an
-            # already-armed diagnostic infer a successful print end.
+            # Invalidate BEFORE running native RatOS CANCEL_PRINT, including
+            # the nested END_PRINT called from it.
             try:
                 self.on_cancel()
-            finally:
-                return native(gcmd)
+            except BaseException:
+                self.failed=True
+                logging.exception('Postprint cancellation invalidation failed; diagnostic disarmed')
+            return native(gcmd)
         self.original=native
         self.wrapper=wrapper
         ready['CANCEL_PRINT']=wrapper
