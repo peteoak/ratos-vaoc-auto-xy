@@ -2216,6 +2216,7 @@ class AutoXYGate:
                      'camera_worker_mode':self.camera_worker_mode,
                      'camera_detector_mode':self.camera_detector_mode,
                      'commissioned_detector_guard':self.commissioned_detector_guard,
+                     'motion_verified_guard':self.motion_verified_guard,
                      'max_corrections':self.max_correct,'max_verifications':self.max_verify,
                      'max_step_mm':self.max_step,'max_total_change_mm':self.max_total,
                      'started_at':time.strftime('%Y-%m-%d %H:%M:%S'),'original_offsets':None,
