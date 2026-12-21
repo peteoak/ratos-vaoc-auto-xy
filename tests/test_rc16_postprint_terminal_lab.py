@@ -206,22 +206,20 @@ class PostPrintTerminalOrigin(unittest.TestCase):
     def test_cancel_end_cannot_make_an_opted_in_success_origin(self):
         self.bind()
         self.engine.cancel()
-        response=self.complete()
-        self.assertFalse(response['eligible_for_diagnostic_hook'])
-        self.assertEqual(self.events[0],'native_END_PRINT')
-        self.assertFalse(self.events[1]['passed_origin_and_system_guards'])
+        with self.assertRaises(EndOriginRefused):
+            self.complete()
+        self.assertEqual(self.events,[])
 
-    def test_stale_file_and_wrong_token_do_not_skip_native_end(self):
+    def test_stale_file_and_wrong_token_never_invoke_native_end(self):
         for bad in ({'nonce':'d'*64},{'file_sha256':'b'*64},
                     {'filename':'__AutoXY_RC16_'+'0'*24+'.gcode'},
                     {'status':'cancelled'},{'from_sd_file':False}):
             self.engine=PostPrintEndOrigin()
             self.events=[]
             self.bind()
-            response=self.complete(**bad)
-            self.assertFalse(response['eligible_for_diagnostic_hook'])
-            self.assertEqual(self.events[0],'native_END_PRINT')
-            self.assertFalse(self.events[1]['passed_origin_and_system_guards'])
+            with self.assertRaises(EndOriginRefused):
+                self.complete(**bad)
+            self.assertEqual(self.events,[])
 
     def test_cancellation_during_success_end_invalidates_hook(self):
         self.bind()
