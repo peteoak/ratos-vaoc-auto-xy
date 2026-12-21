@@ -133,8 +133,10 @@ class AutoXYGate:
         self.motion_verified_guard=config.getboolean('motion_verified_guard',False)
         if self.motion_verified_guard and (
                 not self.commissioned_detector_guard or
-                self.camera_detector_mode != 'two_stage_roi'):
-            raise config.error('motion_verified_guard requires commissioned two_stage_roi detection')
+                self.camera_detector_mode != 'two_stage_roi' or
+                self.camera_registration_enabled):
+            raise config.error('motion_verified_guard requires commissioned two_stage_roi '
+                               'without experimental feature registration')
         self._motion_x_zero={}
         if self.camera_detector_mode in ('two_stage','two_stage_roi') and not self.commissioned_detector_guard:
             raise config.error('two_stage detector requires commissioned_detector_guard: True')
