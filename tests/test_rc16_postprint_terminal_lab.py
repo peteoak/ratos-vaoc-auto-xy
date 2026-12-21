@@ -10,6 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'/'tools'))
 sys.path.insert(0,str(ROOT/'src'))
 import rc16_postprint_terminal_lab as terminal
+import rc16_prepare_worker as worker
 from auto_xy_postprint_end_origin_rc16_lab import (
     PostPrintEndOrigin, EndOriginRefused,
 )
@@ -58,6 +59,16 @@ class PostPrintTerminalSealing(unittest.TestCase):
         self.assertTrue(terminal.inspect_sealed_terminal(
             self.root,self.name,nonce=r['postprint_terminal_nonce'],
             expected_sha=r['final_postprint_sha256']))
+
+    def test_production_rc16_worker_still_recognises_protected_start(self):
+        sealed=self.seal()
+        prior=worker.verify(
+            self.root,self.name,'independent',
+            sealed['final_postprint_sha256'])
+        self.assertTrue(prior['protected'])
+        self.assertEqual(prior['stage_name'],self.name)
+        self.assertEqual(prior['sha256'],sealed['final_postprint_sha256'])
+        self.assertEqual(prior['fingerprint'],sealed['verified_fingerprint'])
 
     def test_owner_optin_absent_refuses_without_any_change(self):
         before=self.path.read_bytes()
