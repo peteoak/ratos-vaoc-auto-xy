@@ -93,8 +93,7 @@ def capture(a):
             return chosen
     circle = detect(image, roi=roi, annotate=image.with_name('detected_' + image.name),
                     expected_center=expected_center, expected_radius=a.expected_radius,
-                    detector_mode=a.detector_mode, ambiguous_selector=selector,
-                    expected_center_limit_px=a.expected_center_limit_px)
+                    detector_mode=a.detector_mode, ambiguous_selector=selector)
     detected = time.monotonic()
     if not 115 <= float(circle[2]) <= 185:
         raise ValueError('Nozzle circle radius invalid')
@@ -135,7 +134,6 @@ def parse_args(argv=None):
     a.add_argument('--timeout', type=float, default=6.)
     a.add_argument('--detector-mode', choices=('legacy','two_stage','two_stage_roi'), default='legacy')
     a.add_argument('--expected-center', default=None)
-    a.add_argument('--expected-center-limit-px', type=float, default=96.0)
     a.add_argument('--expected-radius', type=float, default=None)
     a.add_argument('--registration-anchor', default=None)
     a.add_argument('--registration-anchor-center', default=None)
@@ -144,8 +142,7 @@ def parse_args(argv=None):
 
 
 ALLOWED = frozenset(('request_id', 'url', 'image', 'roi', 'timeout', 'detector_mode', 'expected_center',
-                     'expected_radius', 'expected_center_limit_px',
-                     'registration_anchor', 'registration_anchor_center',
+                     'expected_radius', 'registration_anchor', 'registration_anchor_center',
                      'expected_signature'))
 
 
@@ -167,7 +164,7 @@ def serve():
             # Generate fresh Namespace each time. No per-request data caching.
             a = parse_args([])
             for key, value in req.items():
-                if key in ('timeout','expected_radius','expected_center_limit_px'):
+                if key == 'timeout' or key == 'expected_radius':
                     value = float(value) if value is not None else None
                 if key not in ('expected_center','expected_radius','registration_anchor',
                                'registration_anchor_center') and value is None:
