@@ -4,7 +4,7 @@
 Not installed on a printer; NO camera access, Klipper G-code, movement,
 heater commands, saved variables, file-processing or print notifications.
 A printer integration will require a separately reviewed, version-pinned
-END_PRINT hook, physical travel clearance proof and authenticated terminal
+END_PRINT hook, explicit operator-only travel clearance acknowledgement and authenticated terminal
 file marker; never treat this state machine as an on-printer feature.
 
 Prints are already manufactured when this runs. A measured difference is
@@ -102,19 +102,29 @@ class PostPrintSession:
         self._active=None
         self._last=None
         self._generation=0
+        self._next_owner_ack=False
 
-    def arm_next(self, *, printer_idle, protected_recovery_pending=False):
+    def arm_next(self, *, printer_idle, protected_recovery_pending=False,
+                 supervised_operator_clearance_ack=False):
         require(printer_idle and not protected_recovery_pending and self._active is None,
                 "Post-print diagnostics can arm only with no active/held print")
+        require(type(supervised_operator_clearance_ack) is bool,
+                "Operator clearance confirmation must be explicit")
         self._armed=True
-        return {"next_print_armed": True, "persistent":False}
+        # The owner may explicitly accept mechanical travel responsibility
+        # for ONE supervised print.  Never persist across restart or prints.
+        self._next_owner_ack=supervised_operator_clearance_ack
+        return {"next_print_armed": True, "persistent":False,
+                "supervised_owner_clearance_ack":self._next_owner_ack}
 
     def off(self):
         self._armed=False
+        self._next_owner_ack=False
         return {"next_print_armed":False, "active_print_unchanged":self._active is not None}
 
     def status(self):
         return {"next_print_armed":self._armed,
+                "supervised_owner_clearance_ack":self._next_owner_ack if self._armed else False,
                 "active":self._active is not None,
                 "last_result":None if self._last is None else self._last["status"]}
 
@@ -128,6 +138,8 @@ class PostPrintSession:
                 "Unrecognized native RatOS mode/toolshifts")
         if not self._armed:
             return {"armed":False,"result":"NOT_ARMED"}
+        owner_ack=self._next_owner_ack
+        self._next_owner_ack=False
         # One-shot opt-in consumed at the FIRST attempted print, including
         # non-eligible mode, disabled AutoXY or rejected protected start.
         self._armed=False
@@ -163,12 +175,14 @@ class PostPrintSession:
             "offsets":offsets,
             "homing_epoch":homing_epoch,
             "initial_temperature":dict(initial_temperature),
+            "supervised_owner_clearance_ack":owner_ack,
         }
         return {"armed":True,"result":"BOUND_TO_NEXT_PRINT",
                 "required_terminal_nonce":nonce}
 
     def abandon(self, reason="CANCELLED_OR_RESET"):
         self._armed=False
+        self._next_owner_ack=False
         if self._active is not None:
             self._last=_report("NOT_RUN",
                     "Original print was cancelled, reset or no longer safe",
@@ -204,13 +218,27 @@ class PostPrintSession:
             raise PostPrintRefused("Saved XY offsets changed during print")
         if vaoc_active is not False or autoxy_fault is not False:
             raise PostPrintRefused("VAOC active or AutoXY safety fault latched")
-        # No movement allowed without a separate physically verified
-        # finished-part envelope / full tool and camera travel route.
-        require(isinstance(travel_clearance_receipt,Mapping)
-                and travel_clearance_receipt.get("safe_path_qualified") is True
-                and travel_clearance_receipt.get("part_height_known") is True
-                and travel_clearance_receipt.get("clearance_physically_verified") is True,
-                "No physically qualified post-print camera travel clearance")
+        # Two distinct clearance routes:
+        # 1) qualified automated travel-route/finished-part proof, or
+        # 2) an explicit one-shot owner acknowledgement BEFORE print start,
+        #    with a second per-print confirmation in the end evidence.
+        # The second is available ONLY in supervised diagnostics, and its
+        # source must eventually be authenticated by the Klipper adapter.
+        # Never allow end-of-print G-code alone to invent consent.
+        require(isinstance(travel_clearance_receipt,Mapping),
+                "No post-print travel clearance evidence")
+        physically_qualified=(
+            travel_clearance_receipt.get("safe_path_qualified") is True
+            and travel_clearance_receipt.get("part_height_known") is True
+            and travel_clearance_receipt.get("clearance_physically_verified") is True)
+        owner_supervised=(
+            active.get("supervised_owner_clearance_ack") is True
+            and travel_clearance_receipt.get("owner_acknowledged_before_start") is True
+            and travel_clearance_receipt.get("owner_supervised_test") is True
+            and travel_clearance_receipt.get("print_session_generation")==
+                active["generation"])
+        require(physically_qualified or owner_supervised,
+                "No qualified route or explicit one-print owner supervised clearance acknowledgement")
         if camera_temperature_safe is not True:
             raise PostPrintRefused("Nozzle temperature outside safe camera measurement band")
         if camera_identity_verified is not True:
@@ -237,7 +265,13 @@ class PostPrintSession:
                 camera_temperature_safe=camera_temperature_safe,
                 camera_identity_verified=camera_identity_verified)
             active["end_preflight_ok"]=True
+            clearance_mode=(
+                "OWNER_SUPERVISED_ACK" if active["supervised_owner_clearance_ack"]
+                and travel_clearance_receipt.get("owner_supervised_test") is True
+                else "PHYSICALLY_VERIFIED")
+            active["clearance_mode"]=clearance_mode
             return {"evidence":"ELIGIBLE_FOR_SEPARATE_SUPERVISED_REVIEW",
+                    "clearance_mode":clearance_mode,
                     "printer_motion_authorized":False}
         except (PostPrintRefused,TypeError,ValueError,KeyError) as exc:
             self._active=None
@@ -313,6 +347,9 @@ class PostPrintSession:
                 state="PASS"
                 description="Post-print nozzle XY alignment reverified in tolerance"
             result=_report(state,description,baseline=active["baseline"],post=(a,b))
+            result["clearance_basis"]=active.get("clearance_mode","UNKNOWN")
+            result["mechanical_clearance_independently_verified"]=(
+                active.get("clearance_mode")=="PHYSICALLY_VERIFIED")
             result["postprint_capture_sha256"]=[{
                 "t0_sha256":camera_capture_evidence[i]["t0_sha256"],
                 "t1_sha256":camera_capture_evidence[i]["t1_sha256"]
