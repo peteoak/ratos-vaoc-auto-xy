@@ -12,7 +12,12 @@ The owner privately supplied ten December run reports and images. **No original 
 
 The **original** `approach()` path performs four safe backlash/settling moves, but **captures no images during those moves**. Every normal axis calibration already takes three fresh images at `-0.2,0,+0.2` after settling; the T0 preflight and T1 X-zero images provide independent early anchors. No new printer motion or heating is needed.
 
-An opt-in guarded path (`motion_verified_guard: True`, default **False**) recognizes only these two narrowly specified prediction circumstances:
+An opt-in guarded path (`motion_verified_guard: True`, default **False**) is implemented only in independent **motion-lab** source variants:
+- `src/auto_xy_gate_rc16_motion.py`
+- `src/auto_xy_detector_rc16_motion.py`
+- `src/auto_xy_vision_worker_rc16_motion.py`
+
+**Immutable main-line RC16 source and historical installer pinned hashes are unchanged.** The motion variant must not be deployed by copying or renaming one file: the three files form a matched, separate experiment requiring its own future compatibility-checked installer and rollback. It recognizes only these two narrowly specified prediction circumstances:
 
 1. **Third sample of the same axis:** after successful, commissioned-guarded `-0.2` and `0.0` captures, require an observed 0.2mm displacement magnitude of 26–140px (matching the existing calibrated range of 130–700px/mm). Predict the third centre by `P(+0.2) = 2*P(0) - P(-0.2)`. A stationary reflected ring cannot produce the requisite observed displacement.
 2. **T1 first Y sample:** only after **fully accepted T0 X/Y calibration** and an independently commissioned-guarded, fresh **T1 X-zero** capture. Predict `P_T1(Y=-0.2)=P_T1(X=0) - 0.2 * slope_T0(Y)`. T0/T1 camera-scale agreement remains independently tested in the existing full calibration, so this prior is provisional and must not replace the T1 fit.
@@ -43,6 +48,6 @@ There is **no guarantee** that an object moving with the nozzle is the nozzle ri
 ## Offline test and release contract
 
 - New unit tests exercise the original 96px behaviour when flag is OFF, same-axis prediction, T0-to-T1 first-Y proof, stationary or implausible motion refusal, 12px provisional bound, two-frame agreement, unstable blob refusal, radius and multiple-circle refusal.
-- **No saved printer offsets, printer.cfg or Klipper configuration are changed by GitHub changes.** A reviewed exact-source idle-only installer/updater and supervised real printer verification are required before enabling this feature.
+- **No saved printer offsets, printer.cfg or Klipper configuration are changed by GitHub changes.** Historical version-pinned updater sources and installer contracts remain untouched. A reviewed exact-source idle-only installer/updater and supervised real printer verification are required before enabling this feature.
 - Rehearse fresh initial T0 preflight failure, obstructed T0 X sweep, visible T0/T1 Y extremes, camera HTTP errors and interrupted second capture; confirm old successful runs still pass and all offset/guard interlocks remain intact.
 - If live failures reveal that the T0 Y scale is not a safe prior for T1, abandon or tighten this one provisional step. Never silently widen commissioned limits in production.
