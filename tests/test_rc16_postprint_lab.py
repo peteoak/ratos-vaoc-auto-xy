@@ -50,7 +50,13 @@ class PostprintOptInTests(unittest.TestCase):
         return self.s.preflight_end(**kwargs)
 
     def finish(self,readings=None,**updates):
-        args=dict(self.end,captured_readings=readings or [[.011,-.009],[.012,-.010]])
+        frames=[
+            {"t0_sha256":"1"*64,"t1_sha256":"2"*64,
+             "completed_monotonic_s":100.0},
+            {"t0_sha256":"3"*64,"t1_sha256":"4"*64,
+             "completed_monotonic_s":101.5}]
+        args=dict(self.end,captured_readings=readings or [[.011,-.009],[.012,-.010]],
+                  camera_capture_evidence=frames)
         args.update(updates)
         return self.s.finish(**args)
 
@@ -166,6 +172,35 @@ class PostprintOptInTests(unittest.TestCase):
         self.assertFalse(r['postprint_alignment_within_tolerance'])
         self.assertEqual(r['postprint_repeatability_within_tolerance'],True)
         self.assertTrue(r['normal_end_print_must_continue'])
+
+    def test_reused_camera_frame_cannot_claim_repeatability(self):
+        self.arm();self.marker();self.preflight()
+        evidence=[
+            {"t0_sha256":"1"*64,"t1_sha256":"2"*64,
+             "completed_monotonic_s":100.0},
+            {"t0_sha256":"1"*64,"t1_sha256":"4"*64,
+             "completed_monotonic_s":101.5}]
+        r=self.finish(camera_capture_evidence=evidence)
+        self.assertEqual(r['status'],'NOT_RUN')
+        self.assertIn('reused a camera frame',r['reason'])
+
+    def test_missing_four_image_provenance_refuses_pass(self):
+        self.arm();self.marker();self.preflight()
+        r=self.finish(camera_capture_evidence=None)
+        self.assertEqual(r['status'],'NOT_RUN')
+        self.assertIn('evidence pairs required',r['reason'])
+
+    def test_repeated_images_too_quick_or_distant_refuse(self):
+        for seconds in (100.01,500.):
+            self.s=post.PostPrintSession();self.arm();self.marker();self.preflight()
+            evidence=[
+                {"t0_sha256":"1"*64,"t1_sha256":"2"*64,
+                 "completed_monotonic_s":100.0},
+                {"t0_sha256":"3"*64,"t1_sha256":"4"*64,
+                 "completed_monotonic_s":seconds}]
+            r=self.finish(camera_capture_evidence=evidence)
+            self.assertEqual(r['status'],'NOT_RUN')
+            self.assertIn('independently timed',r['reason'])
 
     def test_nonrepeatable_end_check_is_unstable(self):
         self.arm();self.marker();self.preflight()
