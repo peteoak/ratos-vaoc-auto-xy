@@ -101,6 +101,7 @@ class PostPrintTerminalSealing(unittest.TestCase):
         self.assertEqual(text,self.path.read_bytes())
 
     def test_source_symlink_and_original_gcode_rejected(self):
+        (self.root/'user_original.gcode').write_bytes(GCODE)
         with self.assertRaises(terminal.Refuse):
             terminal.seal_postprint_terminal(
                 self.root,'user_original.gcode',owner_armed=True)
