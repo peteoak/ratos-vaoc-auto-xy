@@ -50,7 +50,7 @@ class BootstrapMotionEvidence(unittest.TestCase):
     def test_stationary_reflection_does_not_follow_two_axes(self):
         f={k:[circle(960.,546.)] for k in self.frames}
         with self.assertRaisesRegex(proof.ReacquisitionRefused,
-                                    "No uniquely reversible"):
+                                    "stationary background rings"):
             self.check(frames=f)
 
     def test_reflection_may_be_present_but_only_unique_motion_matches(self):
