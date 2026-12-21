@@ -157,6 +157,7 @@ class PostPrintSession:
             "file_sha256":token,
             "marker_nonce":nonce,
             "file_done_marker":False,
+            "end_preflight_ok":False,
             "mode":mode,
             "baseline":baseline,
             "offsets":offsets,
@@ -187,6 +188,64 @@ class PostPrintSession:
         active["file_done_marker"]=True
         return {"terminal_marker_confirmed":True}
 
+    def _guard_end(self, *, active, file_sha256, status, sd_active,
+                   motors_enabled, homing_epoch, current_offsets,
+                   vaoc_active, autoxy_fault, travel_clearance_receipt,
+                   camera_temperature_safe, camera_identity_verified):
+        if not active["file_done_marker"]:
+            raise PostPrintRefused("No trusted generated-file terminal marker; CANCEL_PRINT may call END_PRINT")
+        if digest(file_sha256)!=active["file_sha256"]:
+            raise PostPrintRefused("Virtual-SD file switched at end of print")
+        if status!="printing" or sd_active is not True:
+            raise PostPrintRefused("Print no longer actively executing its own END_PRINT")
+        if motors_enabled is not True or homing_epoch!=active["homing_epoch"]:
+            raise PostPrintRefused("Motors disabled or homing was repeated after initial verification")
+        if _rounded(point(current_offsets,"ending XY offsets"))!=_rounded(active["offsets"]):
+            raise PostPrintRefused("Saved XY offsets changed during print")
+        if vaoc_active is not False or autoxy_fault is not False:
+            raise PostPrintRefused("VAOC active or AutoXY safety fault latched")
+        # No movement allowed without a separate physically verified
+        # finished-part envelope / full tool and camera travel route.
+        require(isinstance(travel_clearance_receipt,Mapping)
+                and travel_clearance_receipt.get("safe_path_qualified") is True
+                and travel_clearance_receipt.get("part_height_known") is True
+                and travel_clearance_receipt.get("clearance_physically_verified") is True,
+                "No physically qualified post-print camera travel clearance")
+        if camera_temperature_safe is not True:
+            raise PostPrintRefused("Nozzle temperature outside safe camera measurement band")
+        if camera_identity_verified is not True:
+            raise PostPrintRefused("Commissioned nozzle/camera identity not independently verified")
+
+    def preflight_end(self, *, file_sha256, status, sd_active, motors_enabled,
+                      homing_epoch, current_offsets, vaoc_active, autoxy_fault,
+                      travel_clearance_receipt, camera_temperature_safe,
+                      camera_identity_verified):
+        """Evidence-only preflight: fail/skip before any proposed motion.
+
+        Even a pass here NEVER grants movement. A printer-specific clearance
+        and live movement implementation must be independently qualified.
+        """
+        active=self._active
+        if active is None:
+            return {"evidence":"NOT_ARMED","printer_motion_authorized":False}
+        try:
+            self._guard_end(active=active,file_sha256=file_sha256,
+                status=status,sd_active=sd_active,motors_enabled=motors_enabled,
+                homing_epoch=homing_epoch,current_offsets=current_offsets,
+                vaoc_active=vaoc_active,autoxy_fault=autoxy_fault,
+                travel_clearance_receipt=travel_clearance_receipt,
+                camera_temperature_safe=camera_temperature_safe,
+                camera_identity_verified=camera_identity_verified)
+            active["end_preflight_ok"]=True
+            return {"evidence":"ELIGIBLE_FOR_SEPARATE_SUPERVISED_REVIEW",
+                    "printer_motion_authorized":False}
+        except (PostPrintRefused,TypeError,ValueError,KeyError) as exc:
+            self._active=None
+            self._last=_report("NOT_RUN","Post-print measurement was unsafe or incomplete",
+                               reason=str(exc))
+            return {"evidence":"REFUSED","reason":str(exc),
+                    "printer_motion_authorized":False}
+
     def finish(self, *, file_sha256, status, sd_active, motors_enabled,
                homing_epoch, current_offsets, vaoc_active, autoxy_fault,
                travel_clearance_receipt, camera_temperature_safe,
@@ -203,29 +262,15 @@ class PostPrintSession:
         if active is None:
             return None
         try:
-            if not active["file_done_marker"]:
-                raise PostPrintRefused("No trusted generated-file terminal marker; CANCEL_PRINT may call END_PRINT")
-            if digest(file_sha256)!=active["file_sha256"]:
-                raise PostPrintRefused("Virtual-SD file switched at end of print")
-            if status!="printing" or sd_active is not True:
-                raise PostPrintRefused("Print no longer actively executing its own END_PRINT")
-            if motors_enabled is not True or homing_epoch!=active["homing_epoch"]:
-                raise PostPrintRefused("Motors disabled or homing was repeated after initial verification")
-            if _rounded(point(current_offsets,"ending XY offsets"))!=_rounded(active["offsets"]):
-                raise PostPrintRefused("Saved XY offsets changed during print")
-            if vaoc_active is not False or autoxy_fault is not False:
-                raise PostPrintRefused("VAOC active or AutoXY safety fault latched")
-            # The router must separately prove full Z/XY collision clearance
-            # around the finished object BEFORE initiating camera motion.
-            require(isinstance(travel_clearance_receipt,Mapping)
-                    and travel_clearance_receipt.get("safe_path_qualified") is True
-                    and travel_clearance_receipt.get("part_height_known") is True
-                    and travel_clearance_receipt.get("clearance_physically_verified") is True,
-                    "No physically qualified post-print camera travel clearance")
-            if camera_temperature_safe is not True:
-                raise PostPrintRefused("Nozzle temperature outside safe camera measurement band")
-            if camera_identity_verified is not True:
-                raise PostPrintRefused("Commissioned nozzle/camera identity not independently verified")
+            if active.get("end_preflight_ok") is not True:
+                raise PostPrintRefused("Live capture attempted without prior no-motion safety preflight")
+            self._guard_end(active=active,file_sha256=file_sha256,
+                status=status,sd_active=sd_active,motors_enabled=motors_enabled,
+                homing_epoch=homing_epoch,current_offsets=current_offsets,
+                vaoc_active=vaoc_active,autoxy_fault=autoxy_fault,
+                travel_clearance_receipt=travel_clearance_receipt,
+                camera_temperature_safe=camera_temperature_safe,
+                camera_identity_verified=camera_identity_verified)
             require(type(measurement_latency_s) in (float,int)
                     and math.isfinite(measurement_latency_s)
                     and 0<=measurement_latency_s<=MAX_END_DELAY_SECONDS,
