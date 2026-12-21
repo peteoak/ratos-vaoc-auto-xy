@@ -188,11 +188,16 @@ class OfflineImageBootstrapTests(unittest.TestCase):
 
     def test_real_opencv_hough_plus_annular_four_pose_synthetic_rims(self):
         """Actual OpenCV, not mocked detector. Still NOT real printer photos."""
-        points=[(640,500),(565,500),(640,425),(642,501)]
+        # Identical rim raster at both zero poses is expected; use a tiny
+        # distant timestamp marker to keep all four JPEG payloads distinct
+        # without injecting spurious Hough/radius quantisation noise.
+        points=[(640,500),(565,500),(640,425),(640,500)]
         for index,label in enumerate(LABELS):
             frame=np.full((1000,1200,3),96,dtype=np.uint8)
             cv2.circle(frame,points[index],151,(10,10,10),7,cv2.LINE_AA)
             cv2.circle(frame,points[index],53,(25,25,25),3,cv2.LINE_AA)
+            cv2.rectangle(frame,(30+index*10,30),(37+index*10,37),
+                          (188,188,188),-1)
             self.assertTrue(cv2.imwrite(str(self.root/(label+'.jpg')),frame))
         self.manifest['commissioned_center_px']=[500.,500.]
         self.write_manifest()
