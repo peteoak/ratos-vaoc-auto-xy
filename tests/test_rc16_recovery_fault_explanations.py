@@ -1,5 +1,6 @@
 """UI-only RC16 failure classification and guarded one-use retry button tests."""
 import copy
+import ast
 import importlib.util
 from pathlib import Path
 import unittest
@@ -29,6 +30,24 @@ class RecoveryExplanationTests(unittest.TestCase):
                 {'attempt':1,'label':label,'message':message},
                 {'attempt':2,'label':label,'message':message}]
         }
+
+    def test_critical_release_and_recovery_methods_remain_ast_identical(self):
+        """UI wording cannot silently modify held print authorization."""
+        def methods(path):
+            tree=ast.parse((ROOT/path).read_text())
+            controller=next(node for node in tree.body
+                            if isinstance(node,ast.ClassDef) and node.name=='AutoXYGate')
+            return {node.name:ast.dump(node,include_attributes=False)
+                    for node in controller.body if isinstance(node,ast.FunctionDef)}
+        original=methods('src/auto_xy_gate_rc16.py')
+        changed=methods('src/auto_xy_gate_rc16_motion.py')
+        for name in ('cmd_AUTOXY_PRINT_CALIBRATE','cmd_AUTOXY_PRINT_HOLD',
+                     'cmd_AUTOXY_PRINT_RETRY','cmd_AUTOXY_PRINT_CONTINUE',
+                     'cmd_AUTOXY_MANUAL_START','cmd_AUTOXY_MANUAL_ACCEPT_CONTINUE',
+                     'validate_active_vaoc_context','_protected_state',
+                     '_protected_manual_popup_tick'):
+            self.assertEqual(original[name],changed[name],
+                             'Recovery authorization changed: '+name)
 
     def test_nozzle_failure_reports_actual_stage_and_cause_as_uncertain(self):
         report=self.sample()
