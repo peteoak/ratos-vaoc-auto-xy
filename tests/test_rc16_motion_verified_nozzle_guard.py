@@ -20,8 +20,8 @@ def load(name,path):
     spec.loader.exec_module(module)
     return module
 
-gate=load('motion_guard_gate','src/auto_xy_gate_rc16.py')
-det=load('motion_guard_detector','src/auto_xy_detector_rc16.py')
+gate=load('motion_guard_gate','src/auto_xy_gate_rc16_motion.py')
+det=load('motion_guard_detector','src/auto_xy_detector_rc16_motion.py')
 
 
 class MotionProvenGateTests(unittest.TestCase):
