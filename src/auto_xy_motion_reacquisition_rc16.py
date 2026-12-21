@@ -127,6 +127,32 @@ def propose_motion_reacquisition(*, commissioned_center_px,
         require(keep, "No geometrically qualified rim inside bounded camera area: " + label)
         candidates[label] = keep
 
+    # Before associating moving candidates, exclude any candidate that
+    # independently remains in the same image position across ALL four
+    # commanded poses. A static background circle otherwise allows hybrid
+    # tracks (some real nozzle frames, some reflection frames) to look like
+    # superficially plausible orthogonal movements.
+    stationary = []
+    for candidate in candidates["zero_before"]:
+        centre, radius = candidate["center_px"], candidate["radius_px"]
+        if all(any(
+                _distance(centre, row["center_px"]) <= CENTRE_RETURN_LIMIT_PX
+                and abs(radius - row["radius_px"]) <= RADIUS_SPREAD_LIMIT_PX
+                for row in candidates[label])
+                for label in LABELS[1:]):
+            stationary.append(candidate)
+    if stationary:
+        def is_stationary(row):
+            return any(
+                _distance(row["center_px"], point["center_px"]) <= CENTRE_RETURN_LIMIT_PX
+                and abs(row["radius_px"]-point["radius_px"]) <= RADIUS_SPREAD_LIMIT_PX
+                for point in stationary)
+        for label in LABELS:
+            candidates[label] = [c for c in candidates[label]
+                                 if not is_stationary(c)]
+            require(candidates[label],
+                    "Only stationary background rings remain in "+label)
+
     matches = []
     for zero, xneg, yneg, returned in itertools.product(*(candidates[k] for k in LABELS)):
         p0, px, py, p1 = [row["center_px"] for row in (zero, xneg, yneg, returned)]
