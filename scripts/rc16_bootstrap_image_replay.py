@@ -18,24 +18,31 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from auto_xy_bootstrap_image_evidence_rc16 import (
     EvidenceRefused, replay_from_file,
 )
+from auto_xy_bootstrap_repeat_homing_rc16 import compare_two_rehomed_manifests
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest',required=True,
                         help='Private local four-frame replay JSON (no printer URL)')
+    parser.add_argument('--repeat-manifest',
+                        help='Optional second declared fresh-home four-image manifest')
     parser.add_argument('--output',help='Optional new report path, created exclusively')
     args=parser.parse_args(argv)
     try:
-        report=replay_from_file(Path(args.manifest))
+        if args.repeat_manifest:
+            report=compare_two_rehomed_manifests(
+                Path(args.manifest),Path(args.repeat_manifest))
+        else:
+            report=replay_from_file(Path(args.manifest))
         print(json.dumps(report,indent=2,sort_keys=True))
         if args.output:
             path=Path(args.output)
             with path.open('x',encoding='utf-8') as fp:
                 json.dump(report,fp,indent=2,sort_keys=True)
                 fp.write('\n')
-        if report['motion_correspondence'] != 'PROVISIONAL_UNTRUSTED_POSES':
-            return 2
-        return 0
+        if args.repeat_manifest:
+            return 0 if report['status']=='PROVISIONAL_REPEATABLE_IMAGE_SHIFT_NEEDS_REAL_HOMING_EVIDENCE' else 2
+        return 0 if report['motion_correspondence']=='PROVISIONAL_UNTRUSTED_POSES' else 2
     except (EvidenceRefused,OSError,ValueError,TypeError) as exc:
         print('REFUSED:',str(exc),file=sys.stderr)
         return 2
