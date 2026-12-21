@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion. 2026-12-04 guarded exact pair config ZIP retirement after PC archive verification. 2026-12-21 read-only recent camera run evidence collector (no printer state changes).",
+  "purpose": "Version-pinned RC16 supervised source inventory. Git blob IDs, not a cryptographic signature or unattended-print qualification. RC16 cancellation lifecycle patch appended 2026-11-24. 2026-11-24 operator-owned ON/OFF fix and version-pinned updater. 2026-11-24 supervised safe fresh retry after certified no-write cancellation. 2026-11-26 local independent annular corroboration for false-rejected T0 camera rims. 2026-11-27 supervised retirement of legacy Trial04 print interceptor. 2026-11-28 read-only Pi code and print interception inventory before manual cleanup. 2026-11-28 safe reversible retirement of confirmed inactive Trial04 Klipper import symlink. 2026-11-28 optional exact allowlist root-level old installer ZIP cleanup; config/diagnostic backups excluded. 2026-11-28 separate-device backup of historical owner data; no deletion capability. 2026-11-29 Windows SSH pull of four historical backup groups with verified source recheck; no printer archive writes or deletion. 2026-12-04 guarded exact pair config ZIP retirement after PC archive verification. 2026-12-21 read-only recent camera run evidence collector (no printer state changes). 2026-12-21 opt-in motion-proven image detection using existing same-run sweep frames plus strict double-frame confirmation; disabled by default pending printer qualification. Motion lab source is isolated under *_motion.py and does not alter historical pinned release sources.",
   "source_commit": "d0c9c286563c7b3ec3768a3c27f6dfa69b7dc21a",
   "controller_version": "0.5.0-rc16-dev1",
   "hash_algorithm": "git-blob-sha1",
@@ -49,6 +49,9 @@
     "scripts/rc16_pc_network_backup.py": "42de92123a1656862824a75c5e2f1cbecd559ae6",
     "scripts/rc16_retire_archived_config_zips.py": "0f050f0dc183659b02e2ccee417e60f9df973aa6",
     "scripts/rc16_pc_verified_zip_retirement.py": "2d4afd0c4f59015bdff093ace35780b94ab8fd22",
-    "scripts/rc16_collect_recent_camera_runs.py": "8ff9ecd024eeed254bb7d16773c9fd678786d9aa"
+    "scripts/rc16_collect_recent_camera_runs.py": "8ff9ecd024eeed254bb7d16773c9fd678786d9aa",
+    "src/auto_xy_gate_rc16_motion.py": "325bcc1009bca5d906cc6fe7694abce7530ec30e",
+    "src/auto_xy_detector_rc16_motion.py": "f44aa05cd0e1967d29d50dbf42f86e7f999816a5",
+    "src/auto_xy_vision_worker_rc16_motion.py": "6ba2097c060c8bb339e971522b5796e96903b9f3"
   }
 }
