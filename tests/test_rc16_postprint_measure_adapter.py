@@ -93,6 +93,9 @@ class Gate:
     def select(self,tool):
         self.gcodes.append('select(%d)'%tool)
         self.active=tool
+    def move(self,axis,target):
+        self.gcodes.append('move(%s,%.3f)'%(axis,target))
+        self.delta[0 if axis=='x' else 1]=target
     def measure(self,matrix,label):
         self.ensure_ok()
         if self.raise_on_measure==label:
@@ -223,12 +226,28 @@ class AdapterTests(unittest.TestCase):
         r=self.execute()
         self.assertEqual(r['status'],'NOT_RUN')
         self.assertIn('nozzle obscured',r['reason'])
-        self.assertTrue(r['manual_vaoc_recovery_may_be_required'])
+        self.assertTrue(r['native_vaoc_exit_verified'])
+        self.assertFalse(r['manual_vaoc_recovery_may_be_required'])
         self.assertFalse(r['printer_print_authorized'])
         self.assertFalse(r['commissioning_modified'])
         self.assertEqual(self.g.writes,[])
         self.state_restored()
         self.assertTrue(Path(r['report_dir']).joinpath('report.json').is_file())
+
+    def test_broken_camera_and_cancelled_cleanup_remains_unsafe(self):
+        def guard():
+            self.callbacks+=1
+            if self.callbacks>=4:
+                raise RuntimeError('Cancel entry invalidated postprint origin')
+        self.guard=guard
+        self.g.raise_on_measure='postprint_xy_01'
+        r=self.execute()
+        self.assertEqual(r['status'],'NOT_RUN')
+        self.assertFalse(r['native_vaoc_exit_verified'])
+        self.assertTrue(r['manual_vaoc_recovery_may_be_required'])
+        self.assertTrue(self.g.native_vaoc)
+        self.assertIn('VAOC_EXIT_UNVERIFIED',r['reason'])
+        self.assertEqual(self.g.writes,[])
 
     def test_mid_measurement_offset_change_is_detected(self):
         original=self.g.measure
