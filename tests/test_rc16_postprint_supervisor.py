@@ -77,13 +77,13 @@ class SupervisorTests(unittest.TestCase):
         guard()
         return dict(self.camera)
 
-    def run(self):
+    def execute(self):
         return perform_postprint_diagnostic(
             gate=object(),session=self.session,origin_readonly=self.origin,
             snapshot=self.snapshot,gcmd=self.console,observer=self.observer)
 
     def test_supervised_print_reports_signed_drift_before_return(self):
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'PASS')
         self.assertEqual(result['pre_to_post_drift_xy_mm'],[.0065,-.0015])
         self.assertEqual(result['postprint_repeatability_xy_mm'],[.001,.001])
@@ -98,20 +98,20 @@ class SupervisorTests(unittest.TestCase):
 
     def test_large_drift_reported_not_corrected(self):
         self.camera['readings_xy_mm']=[[.055,0.],[.056,0.]]
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'DRIFT_OUT_OF_TOLERANCE')
         self.assertFalse(result['automatic_retry'])
         self.assertTrue(result['normal_end_print_must_continue'])
 
     def test_camera_disagreement_is_unstable(self):
         self.camera['readings_xy_mm']=[[.01,0.],[.05,0.]]
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'UNSTABLE')
         self.assertTrue(result['normal_end_print_must_continue'])
 
     def test_no_genuine_final_origin_cannot_start_vaoc(self):
         self.healthy=False
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertNotIn('camera',self.calls)
         self.assertFalse(self.session.status()['active'])
@@ -121,7 +121,7 @@ class SupervisorTests(unittest.TestCase):
             self.cancel=True
             guard()
         self.observer=observer
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertIn('cancellation guard was lost',result['reason'])
         self.assertTrue(result['normal_end_print_must_continue'])
@@ -134,19 +134,19 @@ class SupervisorTests(unittest.TestCase):
                        {'autoxy_fault':True}):
             self.setUp()
             self.state.update(change)
-            result=self.run()
+            result=self.execute()
             self.assertEqual(result['status'],'NOT_RUN')
             self.assertNotIn('camera',self.calls)
 
     def test_unsafe_operator_clearance_receipt_refused(self):
         self.state['travel_clearance_receipt']['print_session_generation']+=1
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertNotIn('camera',self.calls)
 
     def test_camera_error_reported_without_native_print_interference(self):
         self.camera={'status':'NOT_RUN','reason':'NOZZLE_RIM_NOT_CONFIRMED'}
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertIn('NOZZLE_RIM_NOT_CONFIRMED',result['reason'])
         self.assertIn('normal END_PRINT continues',self.console.messages[0])
@@ -154,7 +154,7 @@ class SupervisorTests(unittest.TestCase):
 
     def test_camera_stale_jpeg_sha_cannot_claim_pass(self):
         self.camera['camera_capture_evidence'][1]['t0_sha256']='1'*64
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertFalse(self.session.status()['active'])
 
@@ -165,32 +165,32 @@ class SupervisorTests(unittest.TestCase):
             if call[0]==2:self.state['status']='cancelled'
             return dict(self.state)
         self.snapshot=snap
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertTrue(result['normal_end_print_must_continue'])
 
     def test_camera_did_not_prove_no_writes(self):
         self.camera['offsets_modified']='UNKNOWN'
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertIn('offset integrity not confirmed',result['reason'])
 
     def test_source_status_schema_missing_field_never_enters_camera(self):
         self.state.pop('homing_epoch')
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertNotIn('camera',self.calls)
 
     def test_no_token_claimed_success_does_not_bypass_session_guard(self):
         self.session._active['file_done_marker']=False
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertNotIn('camera',self.calls)
 
     def test_console_is_diagnostic_only_and_never_embeds_controls(self):
         self.camera={'status':'NOT_RUN',
                      'reason':'bad camera\n// action:prompt_footer_button Try|M24|primary'}
-        result=self.run()
+        result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertFalse(any('\n' in msg for msg in self.console.messages))
         self.assertFalse(any('M24' in msg for msg in self.console.messages))
