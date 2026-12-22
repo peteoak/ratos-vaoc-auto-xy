@@ -50,6 +50,7 @@ class Gate:
         self._scale_axis_baselines={}
         self._commission_data={'tool0':{},'tool1':{}}
         self._protected_session={'phase':'FINISHING','invalid':False,
+                                 'filename':'__AutoXY_RC16_supervised.gcode',
                                  'motor_signature':('stepper-set-001',)}
         self.protected_print_enabled=True
         self.runtime_offsets=[-.127329,-.249029,.0225]
@@ -72,7 +73,8 @@ class Gate:
     def sts(self,name):
         if name=='gcode_macro _VAOC':return {'is_started':self.native_vaoc}
         if name=='toolhead':return {'homed_axes':'' if self.bad_homing else 'xyz'}
-        if name=='print_stats':return {'state':self.printstate}
+        if name=='print_stats':return {
+            'state':self.printstate,'filename':'__AutoXY_RC16_supervised.gcode'}
         raise KeyError(name)
     def virtual_sd_active(self):return self.sd_active
     def check_camera_temps(self):
@@ -218,6 +220,12 @@ class AdapterTests(unittest.TestCase):
         self.g.protected_print_enabled=False
         with self.assertRaises(a.PostPrintCameraRefused):
             self.execute()
+
+    def test_wrong_protected_file_cannot_trigger_postprint_motion(self):
+        self.g._protected_session['filename']='old_generated_file.gcode'
+        with self.assertRaisesRegex(a.PostPrintCameraRefused,'filename'):
+            self.execute()
+        self.assertEqual(self.g.gcodes,[])
 
     def test_changed_offsets_refuse_before_movement(self):
         self.g.runtime_offsets[0]+=0.004
