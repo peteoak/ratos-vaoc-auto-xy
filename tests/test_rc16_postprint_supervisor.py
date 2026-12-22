@@ -93,7 +93,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(self.calls[:3],['origin','snapshot','camera'])
         self.assertEqual(self.calls[-2:],['origin','snapshot'])
         self.assertIn('drift since start',self.console.messages[0])
-        self.assertIn('normal',self.console.messages[0].lower())
+        self.assertIn('ordinary ratos end_print',self.console.messages[0].lower())
         self.assertFalse(self.session.status()['active'])
 
     def test_large_drift_reported_not_corrected(self):
