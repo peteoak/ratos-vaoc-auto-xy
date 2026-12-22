@@ -296,6 +296,27 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
         }
     except (Exception,KeyboardInterrupt) as exc:
         raw_error=str(exc)
+        # In the common case of a camera-only failure, VAOC motion is still
+        # healthy and its tracked position is known. Attempt normal native
+        # exit, but ONLY while original cancellation/source origin remains
+        # valid, motors are enabled and exact VAOC pose checks pass. If any
+        # control proof is lost, refuse extra movement and require supervised
+        # manual recovery instead of guessing.
+        if entered and not exited:
+            try:
+                guard()
+                gate.verify_pose()
+                gate.move('x',0.)
+                gate.move('y',0.)
+                gate.select(0)
+                gate.verify_pose()
+                gate.run_gcode('_VAOC_END')
+                require(not gate.sts('gcode_macro _VAOC').get('is_started'),
+                        "Native VAOC remained active after diagnostic cleanup")
+                exited=True
+                entered=False
+            except (Exception,KeyboardInterrupt) as cleanup_exc:
+                raw_error+='; VAOC_EXIT_UNVERIFIED: '+str(cleanup_exc)
         if directory is not None and isinstance(getattr(gate,'report',None),dict):
             gate.report['status']="POSTPRINT_NOT_RUN"
             gate.report['error']=raw_error
@@ -312,7 +333,7 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
             "status":"NOT_RUN",
             "reason":raw_error,
             "native_vaoc_exit_verified":exited,
-            "manual_vaoc_recovery_may_be_required":entered,
+            "manual_vaoc_recovery_may_be_required":not exited and entered,
             "report_dir":str(directory) if directory else None,
             "printer_print_authorized":False,
             "offsets_modified":"UNVERIFIED_AFTER_FAULT",
