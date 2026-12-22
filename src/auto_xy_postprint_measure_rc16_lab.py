@@ -103,6 +103,11 @@ def read_verified_start(gate):
             "Original protected virtual SD is no longer active")
     require(not getattr(gate,'_vision_session_invalid',False),
             "The verified run was invalidated by motor disable or rehome")
+    current_motor_signature=gate._motion_motor_signature()
+    require(s.get('motor_signature') is not None
+            and current_motor_signature is not None
+            and current_motor_signature==s.get('motor_signature'),
+            "End-of-print motor enable signature differs from freshly verified start")
     require(getattr(gate,'_commission_data',None) is not None,
             "No active commissioned camera profile")
     # END_PRINT has already disabled heater targets at the preferred PARK hook.
@@ -236,7 +241,7 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
         gate.phase="POSTPRINT_DIAGNOSTIC"
         gate.deadline=begin+max_seconds
         gate.temp_guard_active=True
-        gate._vision_session_invalid=False
+        # Never clear the original motor/rehome invalidation latch.
         gate._motion_x_zero={}
         gate._scale_axis_baselines={}
         gate.busy=True
@@ -296,6 +301,11 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
         }
     except (Exception,KeyboardInterrupt) as exc:
         raw_error=str(exc)
+        if not entered:
+            # A partially executed native macro may have entered VAOC before
+            # raising, even if this Python call did not return.
+            try:entered=gate.sts('gcode_macro _VAOC').get('is_started') is True
+            except Exception:pass
         # In the common case of a camera-only failure, VAOC motion is still
         # healthy and its tracked position is known. Attempt normal native
         # exit, but ONLY while original cancellation/source origin remains
@@ -343,6 +353,10 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
         try:gate._stop_vision_process()
         except Exception:pass
         for attr,value in saved.items():
+            if attr=='_vision_session_invalid':
+                # Motor off/rehome may have occurred DURING the diagnostic.
+                # Never erase a newer invalidation by restoring an old False.
+                value=bool(value or getattr(gate,attr,False))
             setattr(gate,attr,value)
         # Existing pre-print report and post-print report are both retained.
         # No controller saved-offset method is ever called by the adapter.
