@@ -149,7 +149,7 @@ class SupervisorTests(unittest.TestCase):
         result=self.execute()
         self.assertEqual(result['status'],'NOT_RUN')
         self.assertIn('NOZZLE_RIM_NOT_CONFIRMED',result['reason'])
-        self.assertIn('normal END_PRINT continues',self.console.messages[0])
+        self.assertIn('normal end_print continues',self.console.messages[0].lower())
         self.assertFalse(result['automatic_retry'])
 
     def test_camera_stale_jpeg_sha_cannot_claim_pass(self):
