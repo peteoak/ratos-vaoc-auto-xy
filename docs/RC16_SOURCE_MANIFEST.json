@@ -72,6 +72,7 @@
     "src/auto_xy_postprint_rc16_supervised.py": "d4cc9eba28c8102618726eeeaf4ebef23c980bdc",
     "src/auto_xy_postprint_rc16.py": "9b14634009cae7adc3433298ead84e150d65db5e",
     "config/auto_xy_postprint_rc16.cfg": "c3ec4681025933e4696c77db4e0d097538142916",
-    "scripts/rc16_postprint_supervised_install.py": "3af7710ee1f0b904f2790e02db33e4ea93e55006"
+    "scripts/rc16_postprint_supervised_install.py": "3af7710ee1f0b904f2790e02db33e4ea93e55006",
+    "scripts/rc16_postprint_failed_install_audit.py": "66294bb6dee78522a396d44d51acc441704235e8"
   }
 }
