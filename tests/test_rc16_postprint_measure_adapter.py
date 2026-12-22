@@ -49,7 +49,8 @@ class Gate:
         self._motion_x_zero={}
         self._scale_axis_baselines={}
         self._commission_data={'tool0':{},'tool1':{}}
-        self._protected_session={'phase':'FINISHING','invalid':False}
+        self._protected_session={'phase':'FINISHING','invalid':False,
+                                 'motor_signature':('stepper-set-001',)}
         self.protected_print_enabled=True
         self.runtime_offsets=[-.127329,-.249029,.0225]
         self.native_vaoc=False
@@ -63,6 +64,8 @@ class Gate:
         self.bad_homing=False
         self.saved_reports=[]
         self.motor_invalid=False
+    def _motion_motor_signature(self):
+        return None if self.motor_invalid or self.bad_homing else ('stepper-set-001',)
     def enabled(self):return True
     def offsets(self):return list(self.runtime_offsets)
     def flag(self,key):return False
@@ -81,6 +84,7 @@ class Gate:
         if self.reactor.monotonic()>self.deadline:raise RuntimeError('Postprint watchdog timeout')
     def cp(self):return [150.,50.,50.]
     def verify_pose(self):
+        self.ensure_ok()
         if not self.native_vaoc:raise RuntimeError('VAOC not active')
     def run_gcode(self,command):
         self.gcodes.append(command)
@@ -248,6 +252,28 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(self.g.native_vaoc)
         self.assertIn('VAOC_EXIT_UNVERIFIED',r['reason'])
         self.assertEqual(self.g.writes,[])
+
+    def test_motor_off_during_camera_measurement_never_reenabled_in_gate_state(self):
+        original=self.g.measure
+        def disable_motor(matrix,label):
+            result=original(matrix,label)
+            self.g._vision_session_invalid=True
+            self.g.motor_invalid=True
+            return result
+        self.g.measure=disable_motor
+        r=self.execute()
+        self.assertEqual(r['status'],'NOT_RUN')
+        self.assertTrue(self.g._vision_session_invalid)
+        self.assertTrue(r['manual_vaoc_recovery_may_be_required'])
+        self.assertIn('VAOC_EXIT_UNVERIFIED',r['reason'])
+        self.assertEqual(self.g.writes,[])
+
+    def test_motor_signature_changed_before_camera_preflight_is_refused(self):
+        self.g.motor_invalid=True
+        with self.assertRaisesRegex(a.PostPrintCameraRefused,
+                                    'motor enable signature'):
+            self.execute()
+        self.assertEqual(self.g.gcodes,[])
 
     def test_mid_measurement_offset_change_is_detected(self):
         original=self.g.measure
