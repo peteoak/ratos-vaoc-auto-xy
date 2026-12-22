@@ -22,7 +22,7 @@ if _SOURCE_DIR not in sys.path:
     sys.path.insert(0,_SOURCE_DIR)
 
 from auto_xy_postprint_rc16_supervised import PostPrintSession
-from auto_xy_postprint_end_origin_rc16_lab import PostPrintEndOrigin
+from auto_xy_postprint_end_origin_rc16_lab import PostPrintEndOrigin, EndOriginRefused
 from auto_xy_postprint_cancel_interceptor_rc16_lab import (
     CancelIntentInterceptor,
 )
@@ -428,8 +428,11 @@ class AutoXYPostprintRC16:
                     'reason':str(exc)[:250],
                     'normal_end_print_must_continue':True,
                     'saved_offsets_modified':'UNVERIFIED_AFTER_FAULT'}
-            gcmd.respond_info('AutoXY POSTPRINT NOT RUN: %s. Ordinary RatOS END_PRINT continues.'%
-                              str(exc)[:180])
+            try:
+                gcmd.respond_info('AutoXY POSTPRINT NOT RUN: %s. Ordinary RatOS END_PRINT continues.'%
+                                  str(exc)[:180])
+            except Exception:
+                logging.exception('Postprint optional diagnostic console notification failed')
         self._last_result=result
 
     def cmd_success_end(self,gcmd):
@@ -456,12 +459,22 @@ class AutoXYPostprintRC16:
                                    'reason':'No trusted fresh alignment session'}
                 self.gcode.run_script_from_command('END_PRINT')
             else:
-                self.origin.run_success_end(
-                    nonce=token,file_sha256=prep['sha'],
-                    filename=prep['filename'],
-                    from_sd_file=True,status='printing',
-                    native_end_print=lambda:self.gcode.run_script_from_command(
-                        'END_PRINT'))
+                try:
+                    self.origin.run_success_end(
+                        nonce=token,file_sha256=prep['sha'],
+                        filename=prep['filename'],
+                        from_sd_file=True,status='printing',
+                        native_end_print=lambda:self.gcode.run_script_from_command(
+                            'END_PRINT'))
+                except EndOriginRefused:
+                    # Sealed file was legitimately executing terminal END
+                    # but diagnostic origin was invalidated by homing, motor
+                    # disable or an unavailable start hook. Never prevent
+                    # normal RatOS shutdown for that reason.
+                    self.session.abandon('SUCCESS_ORIGIN_NOT_TRUSTED')
+                    self._last_result={'status':'NOT_RUN',
+                        'reason':'Unverified diagnostic scope; native END_PRINT only'}
+                    self.gcode.run_script_from_command('END_PRINT')
         finally:
             self._end_active=False
             self._prepared=None
