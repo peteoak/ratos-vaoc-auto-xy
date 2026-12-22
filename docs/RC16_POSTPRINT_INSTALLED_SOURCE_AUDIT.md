@@ -7,7 +7,7 @@ The existing owner RatOS test confirms that AutoXY/handoff loaded, handoff armed
 While printer is idle, download and run the standalone read-only fingerprint collector:
 
 ```bash
-REV=PINNED_MERGE_SHA
+REV=fe91d812bb73aca3eccca71cda3cbb09c0a82d36
 mkdir -p /home/pi/AutoXY_Diagnostics
 curl -fL --retry 3 \
   "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_installed_source_audit.py" \
