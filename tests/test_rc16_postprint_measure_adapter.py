@@ -111,6 +111,8 @@ class Gate:
         for tool,part in ((0,'t0_start'),(1,'t1'),(0,'t0_return')):
             self.active=tool
             for suffix in ('a','b'):
+                # Real RC16 worker_capture checks ensure_ok per camera frame.
+                self.ensure_ok()
                 self.count+=1
                 name='%03d_%s_%s_%s.jpg'%(self.count,label,part,suffix)
                 data=('fresh camera jpeg %s/%s/%s'%(label,part,suffix)).encode()
@@ -282,6 +284,22 @@ class AdapterTests(unittest.TestCase):
                                     'motor enable signature'):
             self.execute()
         self.assertEqual(self.g.gcodes,[])
+
+    def test_cancel_before_seventh_camera_capture_stops_further_frames(self):
+        expected=self.g.ensure_ok
+        def guard():
+            self.callbacks+=1
+            # Guard executes before every existing camera and movement check.
+            if len(self.g.images)>=6:
+                raise RuntimeError('CANCEL_PRINT entered while first six images captured')
+        self.guard=guard
+        r=self.execute()
+        self.assertEqual(r['status'],'NOT_RUN')
+        self.assertEqual(len(self.g.images),6)
+        self.assertIn('CANCEL_PRINT entered',r['reason'])
+        self.assertTrue(r['manual_vaoc_recovery_may_be_required'])
+        self.assertEqual(self.g.ensure_ok,expected)
+        self.assertEqual(self.g.writes,[])
 
     def test_mid_measurement_offset_change_is_detected(self):
         original=self.g.measure
