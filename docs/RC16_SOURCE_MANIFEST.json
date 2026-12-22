@@ -64,6 +64,6 @@
     "src/tools/rc16_postprint_terminal_lab.py": "1f0b36319d5dea4695f4b1789f481b1363bee6a8",
     "src/auto_xy_postprint_end_origin_rc16_lab.py": "6406f9591d85ece5a35d0c2ba69ae74535e97084",
     "src/auto_xy_postprint_cancel_interceptor_rc16_lab.py": "cc2d778baa15a820e03063d80d80b7f628d83216",
-    "src/auto_xy_postprint_measure_rc16_lab.py": "efb0ad79b88825fed22d7ccba1e4ed6911da2926"
+    "src/auto_xy_postprint_measure_rc16_lab.py": "88929acc195f98827ae97c566cb2c4670d6855ee"
   }
 }
