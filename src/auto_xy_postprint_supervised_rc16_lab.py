@@ -40,7 +40,7 @@ def _display(gcmd, result):
                 (status,a[0],a[1],b[0],b[1],drift[0],drift[1]))
         else:
             gcmd.respond_info('AutoXY post-print diagnostic NOT RUN: %s. '
-                              'No calibration offsets modified; normal END_PRINT continues.'%
+                              'No offset correction requested; verify saved offsets if motion was interrupted. Normal END_PRINT continues.'%
                               _plain(result.get('reason'),160))
     except Exception:
         pass
