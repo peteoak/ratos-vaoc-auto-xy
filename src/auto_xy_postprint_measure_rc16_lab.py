@@ -218,6 +218,15 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
     for attr in REQUIRED_GATE_ATTRS:
         require(hasattr(gate,attr),"Unsupported gate runtime state "+attr)
     saved={attr:getattr(gate,attr) for attr in REQUIRED_GATE_ATTRS}
+    # Every existing gate.camera capture and move already calls ensure_ok().
+    # Wrap THAT prerequisite for the duration of the postprint operation so
+    # a real CANCEL_PRINT entry immediately prevents the next image/move,
+    # instead of checking only between the two six-frame measurements.
+    saved_ensure_ok=gate.ensure_ok
+    def postprint_guarded_ensure_ok():
+        guard()
+        saved_ensure_ok()
+    gate.ensure_ok=postprint_guarded_ensure_ok
     initial_offset=list(state["expected_offsets"])
     directory=None
     entered=False
@@ -353,6 +362,7 @@ def execute_two_postprint_measurements(gate,gcmd,guard,
             "commissioning_modified":False,
         }
     finally:
+        gate.ensure_ok=saved_ensure_ok
         try:gate._stop_vision_process()
         except Exception:pass
         for attr,value in saved.items():
