@@ -97,8 +97,11 @@ def read_verified_start(gate):
     require(all(axis in str(gate.sts('toolhead').get('homed_axes',''))
                 for axis in 'xyz'),
             "End-of-print axes are not freshly homed")
-    require(gate.sts('print_stats').get('state')=='printing',
-            "Original print is not active in its own end sequence")
+    ps=gate.sts('print_stats')
+    require(ps.get('state')=='printing'
+            and isinstance(s.get('filename'),str)
+            and ps.get('filename')==s.get('filename'),
+            "Original protected print filename or running state changed before end diagnostic")
     require(gate.virtual_sd_active() is True,
             "Original protected virtual SD is no longer active")
     require(not getattr(gate,'_vision_session_invalid',False),
