@@ -1,6 +1,6 @@
 # AutoXY RC16 — owner-supervised, opt-in post-print XY drift beta
 
-**Release status: source/CI qualified only until real printer checks pass.** Do not claim automatic collision detection or physical qualification. The operator explicitly accepts responsibility for selecting safe finished objects and confirming complete native VAOC XYZ travel clearance. Software still requires trusted print file, no cancellation, good homing/motor enable, commissioned camera, temperature cap, unchanged offsets and no AutoXY fault.
+**Release status: source/CI qualified, installable owner-supervised beta; actual printer tests pending.** Do not claim automatic collision detection or physical qualification. The operator explicitly accepts responsibility for selecting safe finished objects and confirming complete native VAOC XYZ travel clearance. Software still requires trusted print file, no cancellation, good homing/motor enable, commissioned camera, temperature cap, unchanged offsets and no AutoXY fault.
 
 ## Compatibility
 
@@ -21,7 +21,7 @@ Target is the user's **exact five observed installed source hashes** gathered 22
 Use RatOS SSH, not a slicer G-code postprocessor. The installer uses one immutable GitHub commit and checks every downloaded blob against its source manifest. It creates a private local backup and will roll back if Klipper fails to start with the new extension. **Do not run while printing, paused, in VAOC, recovering from an AutoXY fault or with an uncertain tool position.**
 
 ```bash
-REV=PINNED_RELEASE_COMMIT
+REV=c07221738f9f1f7815a2c64e576c2b3d8c663fad
 mkdir -p /home/pi/AutoXY_Diagnostics
 curl -fL --retry 3 \
   "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_supervised_install.py" \
