@@ -14,7 +14,7 @@ The historical `scripts/rc16_postprint_supervised_install.py` performs `_restore
 One possible root cause to investigate **without printer changes** is whether the original hard-coded `sudo -n systemctl restart klipper` command was permitted. Before a new installer is developed, run this entirely read-only probe only when convenient:
 
 ```bash
-REV=PIN_DIAGNOSTIC_COMMIT
+REV=832ae981a919753183d6a75a75678a19ab033a2e
 mkdir -p /home/pi/AutoXY_Diagnostics
 curl -fL --retry 3 \
   "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_restart_capability_audit.py" \
