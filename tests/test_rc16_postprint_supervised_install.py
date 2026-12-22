@@ -123,6 +123,30 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(installer.target(self.r,rel).read_bytes(),raw)
         self.assertFalse((self.r['extras']/'auto_xy_postprint_rc16.py').exists())
 
+    def test_old_installer_can_report_rollback_failure_when_disk_restore_succeeds(self):
+        # Fault-injection reproduces the exact type-only error from the
+        # owner's Pi without proving it was caused by sudo/systemctl.
+        # Critically: the last rollback step may fail at service restart
+        # even when all file restores have already succeeded.
+        calls=[0]
+        def fail_restart():
+            calls[0]+=1
+            raise installer.Refuse('Klipper service restart failed; applying rollback')
+        with patch.object(installer,'_restart_klipper',side_effect=fail_restart):
+            with self.assertRaisesRegex(
+                    installer.Refuse,
+                    'INSTALL FAILED and automatic rollback needs manual review'):
+                self.install(restart=True)
+        self.assertEqual(calls[0],2)
+        self.assertEqual(self.cfg.read_bytes(),self.original_cfg)
+        for rel,raw in self.original.items():
+            self.assertEqual(installer.target(self.r,rel).read_bytes(),raw)
+        for rel in self.sources:
+            if rel not in self.original:
+                self.assertFalse(installer.target(self.r,rel).exists())
+        self.assertFalse((self.r['extras']/'auto_xy_postprint_rc16.py').exists())
+        self.assertTrue(self.r['backups'].exists())
+
     def test_empty_backup_folder_fails_on_symlink_root(self):
         r=self.r
         secret=Path(self.temp.name)/'external'
