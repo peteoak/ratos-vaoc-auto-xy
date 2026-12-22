@@ -64,7 +64,7 @@
     "src/tools/rc16_postprint_terminal_lab.py": "1f0b36319d5dea4695f4b1789f481b1363bee6a8",
     "src/auto_xy_postprint_end_origin_rc16_lab.py": "6406f9591d85ece5a35d0c2ba69ae74535e97084",
     "src/auto_xy_postprint_cancel_interceptor_rc16_lab.py": "cc2d778baa15a820e03063d80d80b7f628d83216",
-    "src/auto_xy_postprint_measure_rc16_lab.py": "f21480d319da3ed7c2f06aa5ab0b81b426cdd0f1",
+    "src/auto_xy_postprint_measure_rc16_lab.py": "dca6cceda8edd9738af53bb4c668c416d4eb2bca",
     "src/auto_xy_postprint_supervised_rc16_lab.py": "bb01891fe78e4784225455b5874d597926d5737f",
     "scripts/rc16_postprint_installed_source_audit.py": "9d18cbbe9bde8c97c8a19331dc466f6d422be7e1",
     "src/tools/rc16_prepare_worker_postprint.py": "f6aaa1d0ac57fe0c9f6cbea9c32612d822fc73bb",
@@ -72,6 +72,6 @@
     "src/auto_xy_postprint_rc16_supervised.py": "d4cc9eba28c8102618726eeeaf4ebef23c980bdc",
     "src/auto_xy_postprint_rc16.py": "9b14634009cae7adc3433298ead84e150d65db5e",
     "config/auto_xy_postprint_rc16.cfg": "c3ec4681025933e4696c77db4e0d097538142916",
-    "scripts/rc16_postprint_supervised_install.py": "a4e4c1a52f50094ef64d70772cd59eb85f1f2f41"
+    "scripts/rc16_postprint_supervised_install.py": "8e1d384ea55da1188c8b2e026d5659905d80c00e"
   }
 }
