@@ -10,6 +10,7 @@ This module NEVER changes saved offsets, re-authorizes a protected print or
 delays native END_PRINT after its own bounded failure.
 """
 import math
+import re
 import time
 
 from auto_xy_postprint_measure_rc16_lab import (
@@ -18,8 +19,12 @@ from auto_xy_postprint_measure_rc16_lab import (
 
 
 def _plain(value, limit=150):
-    return ' '.join(str(value or '').replace('|',' ').replace('\r',' ')
-                    .replace('\n',' ').split())[:limit]
+    value=' '.join(str(value or '').replace('|',' ').replace('\r',' ')
+                   .replace('\n',' ').split())
+    value=re.sub(r'(?i)//\s*action:prompt[^\s]*','[invalid-ui-control]',value)
+    value=re.sub(r'(?i)\b(?:M24|RESUME|CANCEL_PRINT|SDCARD_PRINT_FILE)\b',
+                 '[disabled-control]',value)
+    return value[:limit]
 
 
 def _display(gcmd, result):
@@ -102,7 +107,7 @@ def perform_postprint_diagnostic(*, gate, session, origin_readonly, snapshot,
             'status':'NOT_RUN','reason':_plain(exc,250),
             'normal_end_print_must_continue':True,
             'printer_print_authorized':False,
-            'saved_offsets_modified':False,
+            'saved_offsets_modified':'UNVERIFIED_ON_FAILURE',
             'commissioning_modified':False,
             'automatic_retry':False,
         }
