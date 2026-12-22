@@ -1,6 +1,10 @@
 # AutoXY RC16 — owner-supervised, opt-in post-print XY drift beta
 
-**Release status: source/CI qualified, installable owner-supervised beta; actual printer tests pending.** Do not claim automatic collision detection or physical qualification. The operator explicitly accepts responsibility for selecting safe finished objects and confirming complete native VAOC XYZ travel clearance. Software still requires trusted print file, no cancellation, good homing/motor enable, commissioned camera, temperature cap, unchanged offsets and no AutoXY fault.
+> **23 December 2026 — DO NOT INSTALL OR RETRY THIS BETA.** The first live owner installation failed and its automatic rollback also refused. The prior installed/active state is currently UNKNOWN. Preserve backup `/home/pi/AutoXY_Postprint_RC16_Backups/20261222T223740-56390731516e/` and perform the read-only receipt audit in `scripts/rc16_postprint_failed_install_audit.py` before any further action. Old installer commands below are historical/disabled pending a corrected, printer-verified recovery and installer. Do not run an unattended print while the active protected gate and original source state are unverified. See `docs/CURRENT_STATUS.md` and `docs/DEVELOPMENT_HANDOVER.md` for the exact failure.
+
+
+
+**Release status: installer suspended due to real printer rollback failure; live printer verification pending.** Do not claim automatic collision detection or physical qualification. The operator explicitly accepts responsibility for selecting safe finished objects and confirming complete native VAOC XYZ travel clearance. Software still requires trusted print file, no cancellation, good homing/motor enable, commissioned camera, temperature cap, unchanged offsets and no AutoXY fault.
 
 ## Compatibility
 
