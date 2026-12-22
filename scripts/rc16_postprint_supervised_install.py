@@ -30,7 +30,7 @@ import time
 from urllib.parse import quote
 from urllib.request import urlopen
 
-SOURCE_REV='__PIN_AFTER_PR40_MERGE__'
+SOURCE_REV='33b4c4c14f64530f25dbfaedc87514f6791a4c3b'
 REPO='peteoak/ratos-vaoc-auto-xy'
 ROOT=Path('/home/pi/auto_xy')
 CONFIG=Path('/home/pi/printer_data/config')
