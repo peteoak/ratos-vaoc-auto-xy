@@ -264,6 +264,35 @@ class ActualFileAdapterTests(unittest.TestCase):
         self.assertEqual(self.cfg.read_bytes(),cfg_after)
         self.assertTrue(self.adapter.link().is_symlink())
 
+    def test_unknown_dangling_extension_symlink_blocks_every_restore_write(self):
+        self.adapter.preflight()
+        self.adapter.backup_originals()
+        self.adapter.apply_new_sources()
+        link=self.adapter.link()
+        link.unlink()
+        link.symlink_to('/NON_EXISTENT_UNRELATED_OWNER_DESTINATION')
+        before_cfg=self.cfg.read_bytes()
+        with self.assertRaisesRegex(fs.Refused,'UNKNOWN_LINK_REFUSE_ROLLBACK'):
+            self.adapter.restore_sources()
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link),
+                         '/NON_EXISTENT_UNRELATED_OWNER_DESTINATION')
+        self.assertEqual(self.cfg.read_bytes(),before_cfg)
+
+    def test_exact_original_file_permissions_restored_after_content_recovered(self):
+        self.adapter.preflight()
+        self.adapter.backup_originals()
+        self.adapter.apply_new_sources()
+        worker=self.dest('workers/rc16_prepare_worker.py')
+        original=self.adapter.before['workers/rc16_prepare_worker.py'][0]
+        original_mode=self.adapter.before['workers/rc16_prepare_worker.py'][1]
+        fs.atomic(worker,original,0o600)
+        self.assertEqual(stat.S_IMODE(worker.stat().st_mode),0o600)
+        self.adapter.restore_sources()
+        self.assertEqual(worker.read_bytes(),original)
+        self.assertEqual(stat.S_IMODE(worker.stat().st_mode),original_mode)
+        self.adapter.verify_original_sources()
+
     def test_symlinked_config_refused_before_any_backup(self):
         self.cfg.unlink()
         other=self.roots['config']/'private.cfg'
