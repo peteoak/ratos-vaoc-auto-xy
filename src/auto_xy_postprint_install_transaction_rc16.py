@@ -15,7 +15,7 @@ Python 3.9. No unbounded retries or unguarded catch-and-continue.
 import re
 
 PHASES={
-    'PRECHECK', 'READ_ONLY_PREFLIGHT_PASS', 'BACKUP_COMPLETE',
+    'PRECHECK', 'READ_ONLY_PREFLIGHT_PASS', 'BACKUP_FAILED', 'BACKUP_COMPLETE',
     'SOURCE_INSTALL_IN_PROGRESS', 'SOURCES_INSTALLED',
     'SERVICE_START_REQUESTED', 'VERIFY_NEW_RUNTIME',
     'NEW_RUNTIME_VERIFIED', 'INSTALL_FAILED',
@@ -87,11 +87,28 @@ def orchestrate(*, prove_idle_and_restart_capability,
     commit('READ_ONLY_PREFLIGHT_PASS',
            source_state='ORIGINAL_PRESUMED',
            runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
-    # Backup/receipt failures must prevent file replacement.
-    backup_originals()
-    commit('BACKUP_COMPLETE',
-           source_state='ORIGINAL_BACKED_UP',
-           runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
+    # Backup/receipt failures must prevent file replacement. Never run
+    # restart/restore just because an initial backup was incomplete.
+    try:
+        backup_originals()
+        commit('BACKUP_COMPLETE',
+               source_state='ORIGINAL_BACKED_UP',
+               runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
+    except Exception as exc:
+        reason=_reason(exc)
+        try:
+            record=commit('BACKUP_FAILED',
+                          source_state='UNMODIFIED_BY_THIS_TRANSACTION',
+                          runtime_state='ORIGINAL_RUNTIME_CONFIRMED',
+                          reason_code=reason)
+        except Exception:
+            record={'phase':'BACKUP_FAILED',
+                    'source_state':'UNMODIFIED_BY_THIS_TRANSACTION',
+                    'runtime_state':'ORIGINAL_RUNTIME_CONFIRMED',
+                    'reason_code':'PRIVATE_BACKUP_OR_RECEIPT_FAILED',
+                    'printer_print_authorized':False,
+                    'postprint_motion_authorized':False}
+        raise TransactionRefused(record)
 
     try:
         commit('SOURCE_INSTALL_IN_PROGRESS',
