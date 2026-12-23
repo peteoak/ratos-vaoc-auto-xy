@@ -69,7 +69,7 @@ PAYLOADS={
         '1f0b36319d5dea4695f4b1789f481b1363bee6a8'),
     'src/auto_xy_postprint_rc16.py':(
         'klipper/auto_xy_postprint_rc16.py',
-        '57d58937302bf8620ddab2c95d1eb6bde205aac3'),
+        '5d53d135e5e08ae70100f2b23ec03c51876de675'),
     'src/auto_xy_postprint_rc16_supervised.py':(
         'klipper/auto_xy_postprint_rc16_supervised.py',
         'd4cc9eba28c8102618726eeeaf4ebef23c980bdc'),
