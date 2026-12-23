@@ -38,7 +38,10 @@ class CandidateOrchestrator:
         runtime,info=self.status_snapshot()
         state=preinstall(runtime,info)
         checked=self.file.preflight()
-        self.permission_check()
+        # A policy callback returning False/None/unknown is not proof of
+        # permission to restart. Do not accept a merely nonthrowing query.
+        if self.permission_check() is not True:
+            raise RuntimeError('SERVICE_RESTART_CAPABILITY_NOT_PROVEN')
         self.last_preflight={'runtime':state['gate'],
                              'source':checked['status'],
                              'source_count':checked['count'],
