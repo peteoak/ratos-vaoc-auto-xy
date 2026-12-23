@@ -53,7 +53,9 @@ class CandidateOrchestrator:
         preinstall(runtime,info)
 
     def _apply(self):
-        self._assert_original_before_write()
+        # The read-only second idle check is executed by the pure
+        # transaction's before_apply callback OUTSIDE its rollback/restart
+        # recovery branch. Never restart Klipper on a busy-printer refusal.
         self.file.apply_new_sources()
 
     def _verify_new_runtime(self):
@@ -81,4 +83,5 @@ class CandidateOrchestrator:
             restore_sources=self.file.restore_sources,
             verify_original_sources=self.file.verify_original_sources,
             verify_original_runtime=self._verify_original_runtime,
-            durable_receipt=self.file.durable_receipt)
+            durable_receipt=self.file.durable_receipt,
+            before_apply=self._assert_original_before_write)
