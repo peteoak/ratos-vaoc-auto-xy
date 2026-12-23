@@ -71,7 +71,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
         # A service restart loads the actual verified source tree.
         self.state='new' if self.agent.file.link().is_symlink() else 'original'
 
-    def run(self):
+    def execute_candidate(self):
         return self.agent.execute_offline_with_injected_service()
 
     def test_py39(self):
@@ -87,7 +87,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
         self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
 
     def test_real_temp_file_full_install_verified_active_default_off(self):
-        done=self.run()
+        done=self.execute_candidate()
         self.assertEqual(done['phase'],'NEW_RUNTIME_VERIFIED')
         self.assertEqual(self.agent.last_active['gate'],
                          'POSTPRINT_RUNTIME_GUARDS_VERIFIED')
@@ -102,7 +102,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_service_permission_denied_before_backup_or_source_mutation(self):
         self.fail_policy=True
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],'PRECHECK')
         self.assertEqual(self.restart_calls,0)
         self.assertFalse(self.fi.roots['backups'].exists())
@@ -111,7 +111,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_policy_callback_that_returns_false_does_not_authorize_write(self):
         self.agent.permission_check=lambda:False
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],'PRECHECK')
         self.assertEqual(self.restart_calls,0)
         self.assertFalse(self.fi.roots['backups'].exists())
@@ -119,7 +119,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_new_print_starts_after_backup_prewrite_gate_aborts_no_restart(self):
         self.busy_on_second_snapshot=True
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],'PREAPPLY_REFUSED')
         self.assertEqual(caught.exception.result['source_state'],
                          'UNMODIFIED_BY_THIS_TRANSACTION')
@@ -133,7 +133,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_klipper_ready_but_cancel_guard_missing_forces_rollback(self):
         self.fail_new_runtime=True
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],
                          'ORIGINAL_RUNTIME_VERIFIED')
         self.assertEqual(self.state,'original')
@@ -145,7 +145,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_first_restart_failure_exact_source_restore(self):
         self.fail_restart_numbers={1}
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],
                          'ORIGINAL_RUNTIME_VERIFIED')
         self.assertEqual(self.restart_calls,2)
@@ -155,7 +155,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_both_service_restarts_fail_but_original_source_proven(self):
         self.fail_restart_numbers={1,2}
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         outcome=caught.exception.result
         self.assertEqual(outcome['phase'],'ORIGINAL_RUNTIME_NOT_VERIFIED')
         self.assertEqual(outcome['source_state'],'ORIGINAL_HASHES_VERIFIED')
@@ -172,7 +172,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
         self.fail_new_runtime=True
         self.fail_restored_runtime=True
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],
                          'ORIGINAL_RUNTIME_NOT_VERIFIED')
         self.agent.file.verify_original_sources()
@@ -182,7 +182,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
         self.fi.dest('klipper/auto_xy_ratos_handoff_rc16.py').write_bytes(
             b'local unreviewed handoff')
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],'PRECHECK')
         self.assertFalse(self.fi.roots['backups'].exists())
         self.assertEqual(self.restart_calls,0)
@@ -192,7 +192,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
             raise TimeoutError('PRIVATE_LOCAL_HOST_URL_WITH_TOKEN')
         self.agent.status_snapshot=unavailable
         with self.assertRaises(transaction.TransactionRefused) as caught:
-            self.run()
+            self.execute_candidate()
         self.assertEqual(caught.exception.result['phase'],'PRECHECK')
         self.assertEqual(self.restart_calls,0)
         self.assertFalse(self.fi.roots['backups'].exists())
@@ -201,7 +201,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def test_no_raw_camera_or_user_offset_values_in_phase_receipt(self):
         self.fail_new_runtime=True
         with self.assertRaises(transaction.TransactionRefused):
-            self.run()
+            self.execute_candidate()
         report=(self.agent.file.backup/'phase_receipt.json').read_text()
         self.assertNotIn('PRIVATE XY OFFSETS',report)
         self.assertNotIn('camera',report.lower())
