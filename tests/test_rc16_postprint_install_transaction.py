@@ -159,7 +159,10 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertEqual(result['source_state'],'ORIGINAL_HASHES_VERIFIED')
         self.assertEqual(result['runtime_state'],'UNVERIFIED')
         self.assertEqual(f.sources,'original')
-        self.assertEqual(f.runtime,'new')
+        # Both service restarts failed, so the running Klipper image is
+        # unknowable to the transaction. The fake keeps its old in-memory
+        # value; only a real runtime verification can establish safety.
+        self.assertEqual(f.runtime,'original')
         names=[record['phase'] for record in f.states]
         self.assertIn('ORIGINAL_SOURCES_RESTORED',names)
         self.assertLess(names.index('ORIGINAL_SOURCES_RESTORED'),
