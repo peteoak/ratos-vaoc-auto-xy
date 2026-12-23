@@ -302,7 +302,10 @@ class SourceTransaction:
                   if item['existed'] else [item['after']]),
                  'OWNER_EDIT_OR_UNKNOWN_FILE_REFUSE_ROLLBACK')
         link=self.link()
-        need(not link.exists() or (
+        # A dangling symlink returns exists() == False! It must not be
+        # silently treated as an absent link and then unlinked, because an
+        # operator may have added a different symlink while installing.
+        need((not link.exists() and not link.is_symlink()) or (
             link.is_symlink() and os.readlink(link)==self.link_target()),
             'UNKNOWN_LINK_REFUSE_ROLLBACK')
 
@@ -321,8 +324,12 @@ class SourceTransaction:
                 previous,_=read(self.backup/item['backup'])
                 need(sha(previous)==item['before'],
                      'PRIVATE_ORIGINAL_BACKUP_CHANGED')
-                current,_=read(dst)
-                if sha(current)!=item['before']:
+                current,current_mode=read(dst)
+                # A byte-identical original with the wrong filesystem mode
+                # still needs exact restoration; never report recovered
+                # ownership/permissions from a digest check alone.
+                if (sha(current)!=item['before'] or
+                        current_mode!=item['mode']):
                     atomic(dst,previous,item['mode'])
             elif dst.exists():
                 data,_=read(dst)
