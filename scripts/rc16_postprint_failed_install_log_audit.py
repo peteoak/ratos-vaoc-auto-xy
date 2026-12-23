@@ -125,7 +125,7 @@ def _journal(since,until):
     # Only read journal; no sudo, no unit/service operations. System local
     # timezone is used, not assumed from the ChatGPT user's timezone.
     argv=[path,'--unit=klipper.service','--no-pager','--output=cat',
-          '--since',since,'--until',until]
+          '--lines=4000','--since',since,'--until',until]
     try:
         proc=subprocess.run(
             argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
