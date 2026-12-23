@@ -112,7 +112,11 @@ class ActualFileAdapterTests(unittest.TestCase):
             index=len([x for x in calls if x.startswith('restart')])+1
             calls.append('restart_%d'%index)
             if index in fail_restarts:raise RuntimeError('PRIVATE_RESTART_ERROR')
-            rt['name']='new' if index==1 else 'old'
+            # A first restart may happen AFTER a partial-apply failure
+            # and already-restored sources, so ordinal is NOT evidence
+            # of which configuration Klipper would load. Determine the
+            # synthetic runtime from the actual tempdir source state.
+            rt['name']='new' if self.adapter.link().is_symlink() else 'old'
         def verify_new():
             calls.append('verify_new')
             if fail_new:raise RuntimeError('NEW_PLUGIN_START_FAILED_PRIVATE')
