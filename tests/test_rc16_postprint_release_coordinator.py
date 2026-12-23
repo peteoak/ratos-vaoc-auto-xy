@@ -61,6 +61,7 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
     def policy(self):
         self.calls.append('permission_query')
         if self.fail_policy:raise PermissionError('NO_PRIVILEGE_USER_SECRET')
+        return True
 
     def restart(self):
         self.restart_calls+=1
@@ -106,6 +107,14 @@ class SourceOnlyCoordinatorAcceptance(unittest.TestCase):
         self.assertEqual(self.restart_calls,0)
         self.assertFalse(self.fi.roots['backups'].exists())
         self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
+
+    def test_policy_callback_that_returns_false_does_not_authorize_write(self):
+        self.agent.permission_check=lambda:False
+        with self.assertRaises(transaction.TransactionRefused) as caught:
+            self.run()
+        self.assertEqual(caught.exception.result['phase'],'PRECHECK')
+        self.assertEqual(self.restart_calls,0)
+        self.assertFalse(self.fi.roots['backups'].exists())
 
     def test_new_print_starts_after_backup_prewrite_gate_aborts_no_restart(self):
         self.busy_on_second_snapshot=True
