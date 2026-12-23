@@ -28,7 +28,8 @@ class FakeTransactionalActions:
 
     def act(self,name):
         self.calls.append(name)
-        if name==self.fail:
+        if name==self.fail or (
+                isinstance(self.fail,(set,list,tuple)) and name in self.fail):
             raise RuntimeError('SENSITIVE_ERROR_DATA secret_token=NEVER_SHOW')
 
     def precheck(self):
@@ -69,7 +70,9 @@ class FakeTransactionalActions:
 
     def journal(self,phase,record):
         self.calls.append('receipt_'+phase)
-        if self.fail=='receipt_'+phase:
+        if self.fail=='receipt_'+phase or (
+                isinstance(self.fail,(set,list,tuple))
+                and 'receipt_'+phase in self.fail):
             raise OSError('PRIVATE_DURABLE_RECEIPT_ERROR')
         self.states.append(dict(record))
 
@@ -149,7 +152,7 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertIn('receipt_ORIGINAL_SOURCES_RESTORED',f.calls)
 
     def test_failed_second_restart_preserves_source_restored_receipt(self):
-        f=FakeTransactionalActions(fail='restart_2')
+        f=FakeTransactionalActions(fail={'restart_1','restart_2'})
         with self.assertRaises(tx.TransactionRefused) as cm:f.run()
         result=cm.exception.result
         self.assertEqual(result['phase'],'ORIGINAL_RUNTIME_NOT_VERIFIED')
@@ -163,7 +166,7 @@ class TransactionAcceptance(unittest.TestCase):
                         names.index('ORIGINAL_RUNTIME_NOT_VERIFIED'))
 
     def test_original_runtime_status_failure_not_called_rollback_failure(self):
-        f=FakeTransactionalActions(fail='verify_original_runtime')
+        f=FakeTransactionalActions(fail={'restart_1','verify_original_runtime'})
         with self.assertRaises(tx.TransactionRefused) as cm:f.run()
         self.assertEqual(cm.exception.result['phase'],'ORIGINAL_RUNTIME_NOT_VERIFIED')
         self.assertEqual(cm.exception.result['source_state'],'ORIGINAL_HASHES_VERIFIED')
@@ -171,7 +174,7 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertEqual(f.restart_calls,2)
 
     def test_restore_failure_is_explicit_and_cannot_claim_original_hashes(self):
-        f=FakeTransactionalActions(fail='restore')
+        f=FakeTransactionalActions(fail={'restart_1','restore'})
         with self.assertRaises(tx.TransactionRefused) as cm:f.run()
         result=cm.exception.result
         self.assertEqual(result['phase'],'SOURCE_RESTORE_FAILED')
@@ -181,7 +184,7 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertEqual(f.sources,'new')
 
     def test_restore_hash_verification_failure_is_explicit(self):
-        f=FakeTransactionalActions(fail='verify_originals')
+        f=FakeTransactionalActions(fail={'restart_1','verify_originals'})
         with self.assertRaises(tx.TransactionRefused) as cm:f.run()
         self.assertEqual(cm.exception.result['phase'],
                          'ORIGINAL_SOURCE_RESTORE_UNVERIFIED')
@@ -189,7 +192,7 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertNotIn('restart_2',f.calls)
 
     def test_journal_failure_during_recovery_prevents_subsequent_writes(self):
-        f=FakeTransactionalActions(fail='receipt_INSTALL_FAILED')
+        f=FakeTransactionalActions(fail={'restart_1','receipt_INSTALL_FAILED'})
         with self.assertRaises(tx.TransactionRefused) as cm:f.run()
         self.assertEqual(cm.exception.result['phase'],
                          'ORIGINAL_SOURCE_RESTORE_UNVERIFIED')
