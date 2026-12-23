@@ -161,6 +161,15 @@ class AutoXYPostprintRC16:
             return
         require(getattr(self._handoff,'_postprint',None) is self,
                 'Postprint not bound by the reviewed active handoff')
+        # Klipper may change internal command dispatch layouts between
+        # RatOS/Klipper versions. The CANCEL_PRINT guard requires that
+        # gcode_handlers and ready_gcode_handlers are the SAME dict.
+        # Check this BEFORE replacing any native handler, not only when
+        # attempting to attach the cancellation interposer afterward.
+        ready=getattr(self.gcode,'ready_gcode_handlers',None)
+        live=getattr(self.gcode,'gcode_handlers',None)
+        require(isinstance(ready,dict) and live is ready,
+                'Unreviewed Klipper dispatch handlers; no postprint hooks installed')
         self._ready_phase='INSTALLING_HANDLERS'
         old=[]
         try:
