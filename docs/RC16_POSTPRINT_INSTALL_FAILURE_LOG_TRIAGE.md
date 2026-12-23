@@ -20,7 +20,7 @@ New `scripts/rc16_postprint_failed_install_log_audit.py` reads a bounded part of
 Once merged, run:
 
 ```bash
-REV=IMMUTABLE_MERGED_COMMIT
+REV=25cf323c587c0d035ccd756fa64c426c06a7c62f
 curl -fL --retry 3 \
   "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_failed_install_log_audit.py" \
   -o /home/pi/AutoXY_Diagnostics/rc16_postprint_failed_install_log_audit.py
