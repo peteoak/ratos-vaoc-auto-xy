@@ -358,3 +358,19 @@ Independent source review found a **confirmed preexisting PR40 implementation de
 **Explicitly suspended historical PR40 main CLI** `scripts/rc16_postprint_supervised_install.py install/check` with a hard Refuse; original rolled-back printer's code does not change. Historical status/receipt rollback code remains available for an actual supported recovery, but no new install is to be recommended. Re-pinned in-repo source manifest for revised source-only addon and old installer; the immutable previous owner-downloaded installer still exists on Pi but MUST NOT be rerun. Old installer SOURCE_REV pinned to original PR40 and therefore is not itself an upgrade path to patched code.
 
 Reviewed GitHub offline regression passed **739 tests run, 5 skipped, zero failures** (workflow 51253145781), including 11 new tests over prior 728 baseline; separate RC16 dev matrix remains failing to start and is not claimed passing. Real postprint installation, motion, image quality and before-Done message not physically tested. Work next on detailed restart/startup source/origin and transaction failure-phase evidence before publishing any corrected live installer; do not infer cause from zero log matches while oversized logs were excluded.
+
+## 23 December 2026 — PR #44 merged and pinned large-log check
+
+PR #44 merged at `4e7ef6c8fc505e02189ce1cd025d2bf7bd843ec9` after GitHub offline suite **739 tests run, 5 skipped, zero failures** (workflow 51253403640). Separate RC16 development workflow still failed before tests and is not claimed passing. Root cause of first live PR40 install remains **unknown**, since last read-only startup diagnostic skipped two oversized `klippy.log*` files and emitted no relevant lines from the other four, and the journal returned zero lines. No inference of installation success/failure can be made from absence of error categories in incompletely scanned logs.
+
+New read-only `scripts/rc16_postprint_failed_install_large_log_audit.py` handles plain regular log files up to 768MB, scans at most 256MiB of the latest plain text or 64MiB of gzip-decoded data per file, 12s/file, 12 files, with `SCANNED_PARTIAL` labels. Reports ONLY fixed coarse error/source category counts and a Dec22 date marker, never raw log lines or private printer values. Pinned terminal download:
+
+```bash
+REV=4e7ef6c8fc505e02189ce1cd025d2bf7bd843ec9
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_failed_install_large_log_audit.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_failed_install_large_log_audit.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_failed_install_large_log_audit.py
+```
+
+Independent significant actual-code fix: the previous integration never signaled `PostPrintSession.witness_final_marker` despite `preflight_end` requiring it, so no real end diagnostic could pass even on a completed protected print. The merged source-only addon now records a trusted final marker strictly after exact selected file/nonce/near-end checks; real session preflight regression confirms. This is NOT the cause of the install failure (exercised only after print completes). The old PR40 main installer CLI `install/check` is explicitly disabled to prevent accidental reinstall; previously downloaded immutable executable must still NOT be rerun. No revised live installer or physical printer test is claimed. Original RC16 on printer remains 13/13 verified and normal printing may continue.
