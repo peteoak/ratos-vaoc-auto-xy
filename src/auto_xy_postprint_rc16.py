@@ -169,7 +169,7 @@ class AutoXYPostprintRC16:
                 ('AUTOXY_PRINT_FINISH_GATE',self.cmd_verified_start)):
                 native=self.gcode.register_command(name,None)
                 require(callable(native),'Native RatOS/AutoXY hook missing: '+name)
-                old.append((name,native))
+                old.append((name,native,handler))
                 self.gcode.register_command(name,handler)
             self._native_hook=old[0][1]
             self._native_finish=old[1][1]
@@ -185,9 +185,31 @@ class AutoXYPostprintRC16:
                 if self._cancel_interceptor is not None:
                     self._cancel_interceptor.uninstall()
             finally:
-                for name,native in reversed(old):
-                    self.gcode.register_command(name,None)
-                    self.gcode.register_command(name,native)
+                # Failed Klipper registration can leave a native hook
+                # temporarily removed. Restore EVERY prior handler even
+                # when registration of another hook itself still raises.
+                # The fallback is permissible only for the exact audited
+                # Klipper handler table, never after third-party replacement.
+                for name,native,ours in reversed(old):
+                    table=getattr(self.gcode,'ready_gcode_handlers',None)
+                    live=getattr(self.gcode,'gcode_handlers',None)
+                    if (not isinstance(table,dict) or live is not table
+                            or table.get(name) not in (None,ours,native)):
+                        raise PostprintRefusal(
+                            'Cannot restore native G-code command: ownership changed')
+                    try:
+                        self.gcode.register_command(name,None)
+                        self.gcode.register_command(name,native)
+                    except Exception:
+                        # The same registration API may reject restoration.
+                        # Use the already validated shared dispatch mapping
+                        # only while there is no other registered owner.
+                        if table.get(name) not in (None,ours,native):
+                            raise PostprintRefusal(
+                                'Native hook replaced during rollback')
+                        table[name]=native
+                    require(table.get(name) is native,
+                            'Native hook restoration could not be verified')
             raise
         logging.info("AutoXY owner-supervised postprint addon installed: default OFF")
 
