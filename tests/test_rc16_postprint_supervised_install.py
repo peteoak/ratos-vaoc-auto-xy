@@ -79,6 +79,18 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.r['extras']/'auto_xy_postprint_rc16.py').exists())
         self.assertEqual(user.read_bytes(),b'PRIVATE CAMERA DETAILS')
 
+    def test_deprecated_on_printer_cli_refuses_before_any_changes(self):
+        # The historical beta failed on a real RatOS; an updated source
+        # blob must not silently make its old install CLI usable again.
+        import contextlib
+        import io
+        with patch.object(installer,'roots',return_value=self.r),\
+                contextlib.redirect_stderr(io.StringIO()):
+            rc=installer.main(['install','--ack-supervised'])
+        self.assertEqual(rc,2)
+        self.assertEqual(self.cfg.read_bytes(),self.original_cfg)
+        self.assertFalse(self.r['backups'].exists())
+
     def test_original_unknown_source_refuses_before_any_modification(self):
         gate=self.r['auto_xy']/'klipper/auto_xy_gate.py'
         gate.write_bytes(b'local unsafe modifications')

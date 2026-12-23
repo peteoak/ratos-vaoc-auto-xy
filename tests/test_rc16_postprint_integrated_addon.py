@@ -214,6 +214,13 @@ class PostprintLiveMockTests(unittest.TestCase):
             self.assertEqual(snapshot['file_sha256'],'a'*64)
             self.assertTrue(snapshot['travel_clearance_receipt'][
                 'owner_acknowledged_before_start'])
+            # Reuse the REAL session's no-movement end-of-print proof,
+            # not just a mocked supervisor. Without a witnessed terminal
+            # marker, the old integrated beta always refused to measure.
+            preflight=kw['session'].preflight_end(**snapshot)
+            self.assertEqual(
+                preflight['evidence'],
+                'ELIGIBLE_FOR_SEPARATE_SUPERVISED_REVIEW')
             return {'status':'PASS','normal_end_print_must_continue':True}
         with patch('auto_xy_postprint_rc16.perform_postprint_diagnostic',
                    side_effect=fake_supervisor):
@@ -224,6 +231,18 @@ class PostprintLiveMockTests(unittest.TestCase):
         self.assertEqual(self.logs.count('native original hook'),1)
         self.assertEqual(self.addon._last_result['status'],'PASS')
         self.assertIsNone(self.addon._prepared)
+
+    def test_integrated_beta_latches_final_marker_only_after_authenticated_sd_end(self):
+        self.prepared()
+        self.assertFalse(self.addon.session._active['file_done_marker'])
+        self.sd.pos=200
+        with self.assertRaisesRegex(RuntimeError,'terminal 1024'):
+            self.addon.cmd_success_end(DummyGcmd({'TOKEN':'b'*64}))
+        self.assertFalse(self.addon.session._active['file_done_marker'])
+        self.sd.pos=1200
+        self.addon.cmd_success_end(DummyGcmd({'TOKEN':'b'*64}))
+        self.assertIsNone(self.addon.session._active)
+        self.assertEqual(self.logs.count('native END_PRINT after hook'),1)
 
     def test_off_after_sealed_begin_preserves_native_end(self):
         self.prepared()

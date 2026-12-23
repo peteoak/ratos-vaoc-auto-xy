@@ -1,0 +1,21 @@
+# RC16 — 23 December 2026: no root cause yet; source-only regression hardening
+
+## Owner's completed read-only failed-install log audit
+
+Owner ran PR #43's pinned log classifier. It reported `historical_install_failure_cause_proven=false`; journal query for 22 December 2026, 22:30–22:55 Pi-local time returned **zero lines**. Six Klipper log entries were listed: four files were read with **zero matching exception/import/service categories**, while two large files were explicitly marked **`OVERSIZE` and not inspected**. Consequently neither success nor failure can be inferred for those two; **do not assert the historical failure cause or that errors were absent from the logs**. The last safely verified actual printer state still has 13/13 original protected RC16 guards PASS, original sources restored, Klipper READY, postprint plugin absent. Normal original printing remains available; there is no need for another rollback/restart.
+
+## Improvement for skipped oversized/rotated archives
+
+`scripts/rc16_postprint_failed_install_large_log_audit.py` extends read-only evidence collection to previously skipped source logs. It accepts regular files up to 768 MiB, reads a maximum 256 MiB of plain text per file, or at most 64 MiB *decompressed* from gzip archives; it explicitly labels any partial scan. It detects a date marker for 2026-12-22, known postprint module names and only coarse Python/import/config/command-registration/traceback error categories; **never displays raw lines, full paths, camera URLs, configuration, offsets or credentials**. It refuses symlinks and changed source files; includes bounded wall-clock scan time and maximum log count. All returned category counts are historical candidate clues only, not proof that the error belongs to the exact installation window. It never modifies printer files, reads the camera or sends any service/print/motor command. New regression tests include sparse >64 MiB log, gzip archive, symlink, partial-tail explicit label, secret redaction, bounded list and actual Pi Python 3.9 grammar.
+
+The new script is suitable for ONE targeted read-only audit when/if the owner wishes to collect the missed historical evidence. If the two files also provide no matching categories, stop seeking repetitive printer data and proceed with offline fault-injection and source review. The old PR40 installer remains suspended until a new coherent tested release is available.
+
+## Independent code defect found by source review (not identified as installer failure)
+
+In merged PR40's source-only live adapter, `PostPrintSession.preflight_end()` demands `file_done_marker=True` to prove the original protected G-code reached its authenticated successful final command. However the actual integration entrypoint `src/auto_xy_postprint_rc16.py` never called `session.witness_final_marker()`: even if Klipper loaded the addon and the print reached its end, the real one-shot postprint check would always refuse rather than produce a PASS. This is a **demonstrated code omission**, **not an explanation for the earlier installation startup failure** (the terminal witness runs only after a completed print).
+
+The corrected candidate witnesses the marker only **after** authenticated token and generated virtual-SD near-terminal identity checks, not from generic END_PRINT or CANCEL_PRINT. The integration regression now asks the **real** `PostPrintSession.preflight_end()` (not just a mocked supervisor) to authorize the generated-file origin before reporting a successful diagnostic. Early/mismatched terminal commands remain rejected and never run native END_PRINT. Source blob pin recorded in `docs/RC16_SOURCE_MANIFEST.json`. No revised printer installer is issued in this change, and none of these patched code files are installed on the owner printer.
+
+## Next engineering gate
+
+Historical failure investigation and live integration safety must be treated separately. Before any owner-supervised beta installation, require a fresh source-pinned package, no blind overwrite, detailed atomic file rollback receipts, reproducible failure-injection for Klipper service readiness, and explicit tests of real terminal/session marker, one-use operator consent, idle protected handoff and original RatOS cancellation semantics. Do not claim physical printer testing of postprint camera motion.
