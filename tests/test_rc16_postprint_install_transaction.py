@@ -76,7 +76,7 @@ class FakeTransactionalActions:
             raise OSError('PRIVATE_DURABLE_RECEIPT_ERROR')
         self.states.append(dict(record))
 
-    def run(self):
+    def run(self,*,before_apply=None):
         return tx.orchestrate(
             prove_idle_and_restart_capability=self.precheck,
             backup_originals=self.backup,
@@ -86,7 +86,8 @@ class FakeTransactionalActions:
             restore_sources=self.restore,
             verify_original_sources=self.verify_originals,
             verify_original_runtime=self.verify_original_runtime,
-            durable_receipt=self.journal)
+            durable_receipt=self.journal,
+            before_apply=before_apply)
 
 
 class TransactionAcceptance(unittest.TestCase):
@@ -105,6 +106,43 @@ class TransactionAcceptance(unittest.TestCase):
         self.assertNotIn('restore',f.calls)
         self.assertFalse(result['printer_print_authorized'])
         self.assertFalse(result['postprint_motion_authorized'])
+
+    def test_preapply_busy_refusal_after_backup_does_not_touch_source_or_service(self):
+        f=FakeTransactionalActions()
+        def busy():
+            f.act('preapply')
+            raise RuntimeError('PRINTER_STARTED_NEW_PRINT')
+        with self.assertRaises(tx.TransactionRefused) as caught:
+            f.run(before_apply=busy)
+        self.assertEqual(caught.exception.result['phase'],'PREAPPLY_REFUSED')
+        self.assertEqual(caught.exception.result['source_state'],
+                         'UNMODIFIED_BY_THIS_TRANSACTION')
+        self.assertTrue(f.original_backup_valid)
+        self.assertEqual(f.sources,'original')
+        self.assertEqual(f.restart_calls,0)
+        self.assertNotIn('apply',f.calls)
+        self.assertNotIn('restore',f.calls)
+        self.assertIn('receipt_PREAPPLY_REFUSED',f.calls)
+        self.assertNotIn('PRINTER_STARTED_NEW_PRINT',str(caught.exception))
+
+    def test_preapply_receipt_fails_still_refuses_without_service_actions(self):
+        f=FakeTransactionalActions(fail='receipt_PREAPPLY_REFUSED')
+        def busy():raise RuntimeError('PRIVATE_PRINTER_BUSY')
+        with self.assertRaises(tx.TransactionRefused) as caught:
+            f.run(before_apply=busy)
+        self.assertEqual(caught.exception.result['phase'],'PREAPPLY_REFUSED')
+        self.assertEqual(caught.exception.result['reason_code'],
+                         'RECEIPT_WRITE_FAILED')
+        self.assertEqual(f.restart_calls,0)
+        self.assertEqual(f.sources,'original')
+
+    def test_positive_preapply_gate_is_called_before_first_source_write(self):
+        f=FakeTransactionalActions()
+        def check():f.calls.append('preapply')
+        result=f.run(before_apply=check)
+        self.assertEqual(result['phase'],'NEW_RUNTIME_VERIFIED')
+        self.assertLess(f.calls.index('preapply'),f.calls.index('apply'))
+        self.assertEqual(f.restart_calls,1)
 
     def test_precheck_blocks_every_backup_write_and_service_restart(self):
         f=FakeTransactionalActions(fail='precheck')
