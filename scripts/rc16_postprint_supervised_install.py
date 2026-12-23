@@ -69,7 +69,7 @@ PAYLOADS={
         '1f0b36319d5dea4695f4b1789f481b1363bee6a8'),
     'src/auto_xy_postprint_rc16.py':(
         'klipper/auto_xy_postprint_rc16.py',
-        '9b14634009cae7adc3433298ead84e150d65db5e'),
+        '52d32aff9c7964ec98178961e9816a322570a794'),
     'src/auto_xy_postprint_rc16_supervised.py':(
         'klipper/auto_xy_postprint_rc16_supervised.py',
         'd4cc9eba28c8102618726eeeaf4ebef23c980bdc'),
@@ -444,6 +444,16 @@ def main(argv=None):
     args=parser.parse_args(argv)
     try:
         r=roots()
+        # PR40's historical installer failed on the actual RatOS Pi. Its
+        # on-printer postprint runtime was never verified. Keep rollback and
+        # status inspection accessible but DISALLOW further installs from
+        # this superseded executable. The offline tests inject a fake Pi and
+        # exercise install() separately, without ever invoking this CLI.
+        if args.action in ('check','install'):
+            raise Refuse(
+                'PR40 POSTPRINT INSTALLER SUSPENDED after real Pi failure. '
+                'Use the supported original AutoXY; only a future separately '
+                'validated, versioned installer may enable postprint.')
         if args.action=='check':
             assert_idle_printer()
             cfg=local_preflight(r)
