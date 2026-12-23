@@ -60,7 +60,7 @@ ORIGINALS={
 PAYLOADS={
     'src/auto_xy_ratos_handoff_rc16_postprint.py':(
         'klipper/auto_xy_ratos_handoff_rc16.py',
-        'b1e75a14a03f93e49b35c28777e008f964346452'),
+        'd073b459a14388629894437516516c408052b640'),
     'src/tools/rc16_prepare_worker_postprint.py':(
         'workers/rc16_prepare_worker.py',
         'f6aaa1d0ac57fe0c9f6cbea9c32612d822fc73bb'),
@@ -69,7 +69,7 @@ PAYLOADS={
         '1f0b36319d5dea4695f4b1789f481b1363bee6a8'),
     'src/auto_xy_postprint_rc16.py':(
         'klipper/auto_xy_postprint_rc16.py',
-        '52d32aff9c7964ec98178961e9816a322570a794'),
+        '010015b7144b91e7a804fc471b0e5aaa51f24a82'),
     'src/auto_xy_postprint_rc16_supervised.py':(
         'klipper/auto_xy_postprint_rc16_supervised.py',
         'd4cc9eba28c8102618726eeeaf4ebef23c980bdc'),
