@@ -68,6 +68,11 @@ class AutoXYPostprintRC16:
         self._native_hook=None
         self._native_finish=None
         self._hook_installed=False
+        # klippy:ready listener order follows config construction order.
+        # The handoff may receive ready AFTER this addon. Never mistake
+        # a not-yet-armed handoff for a permanent incompatible source.
+        self._ready_event_seen=False
+        self._ready_phase='NOT_READY'
         self._last_result=None
         self._next_print_refused=''
         self.gcode.register_command(
@@ -87,6 +92,7 @@ class AutoXYPostprintRC16:
         state=self.session.status()
         return {'enabled':bool(self.enabled),
                 'hook_installed':bool(self._hook_installed),
+                'ready_phase':self._ready_phase,
                 'next_print_armed':bool(state['next_print_armed']),
                 'owner_mechanical_clearance_ack':bool(state['supervised_owner_clearance_ack']),
                 'active_postprint_session':bool(state['active']),
@@ -124,17 +130,47 @@ class AutoXYPostprintRC16:
                            'reason':'Operator CANCEL_PRINT invalidated postprint'}
 
     def _on_ready(self):
-        if not self.enabled:return
+        self._ready_event_seen=True
+        if not self.enabled:
+            self._ready_phase='DISABLED_BY_CONFIG'
+            return
+        self._install_hooks_if_ready()
+
+    def on_protected_handoff_armed(self):
+        """Second possible activation order: handoff ready after addon ready.
+
+        Do not install hooks until BOTH components have received their own
+        Klipper-ready activation. This callback is only invoked by the
+        verified RC16 handoff after it has finished installing SD/resume
+        guards and set installed=True.
+        """
+        if self._ready_event_seen and self.enabled:
+            self._install_hooks_if_ready()
+
+    def _install_hooks_if_ready(self):
+        if self._hook_installed:
+            return
         self.gate=self.printer.lookup_object('auto_xy_gate',None)
         self._handoff=self.printer.lookup_object(
             'auto_xy_ratos_handoff_rc16',None)
-        require(self.gate is not None and self._handoff is not None,
-                'Missing protected RC16 gate and handoff')
-        require(getattr(self.gate,'protected_print_enabled',False)
-                and getattr(self._handoff,'installed',False)
-                and getattr(self._handoff,'_postprint',None) is self,
-                'Postprint requires the updated active guarded handoff')
-        require(not self._hook_installed,'Postprint hook already installed')
+        require(self.gate is not None and self._handoff is not None
+                and getattr(self.gate,'protected_print_enabled',False),
+                'Missing protected RC16 gate and handoff objects')
+        if not getattr(self._handoff,'installed',False):
+            self._ready_phase='WAITING_FOR_PROTECTED_HANDOFF_READY'
+            return
+        require(getattr(self._handoff,'_postprint',None) is self,
+                'Postprint not bound by the reviewed active handoff')
+        # Klipper may change internal command dispatch layouts between
+        # RatOS/Klipper versions. The CANCEL_PRINT guard requires that
+        # gcode_handlers and ready_gcode_handlers are the SAME dict.
+        # Check this BEFORE replacing any native handler, not only when
+        # attempting to attach the cancellation interposer afterward.
+        ready=getattr(self.gcode,'ready_gcode_handlers',None)
+        live=getattr(self.gcode,'gcode_handlers',None)
+        require(isinstance(ready,dict) and live is ready,
+                'Unreviewed Klipper dispatch handlers; no postprint hooks installed')
+        self._ready_phase='INSTALLING_HANDLERS'
         old=[]
         try:
             for name,handler in (
@@ -142,7 +178,7 @@ class AutoXYPostprintRC16:
                 ('AUTOXY_PRINT_FINISH_GATE',self.cmd_verified_start)):
                 native=self.gcode.register_command(name,None)
                 require(callable(native),'Native RatOS/AutoXY hook missing: '+name)
-                old.append((name,native))
+                old.append((name,native,handler))
                 self.gcode.register_command(name,handler)
             self._native_hook=old[0][1]
             self._native_finish=old[1][1]
@@ -151,14 +187,38 @@ class AutoXYPostprintRC16:
             require(interposer.healthy(),'Unable to prove CANCEL_PRINT early invalidation')
             self._cancel_interceptor=interposer
             self._hook_installed=True
+            self._ready_phase='HANDLERS_ARMED'
         except Exception:
+            self._ready_phase='HOOK_REGISTRATION_REFUSED'
             try:
                 if self._cancel_interceptor is not None:
                     self._cancel_interceptor.uninstall()
             finally:
-                for name,native in reversed(old):
-                    self.gcode.register_command(name,None)
-                    self.gcode.register_command(name,native)
+                # Failed Klipper registration can leave a native hook
+                # temporarily removed. Restore EVERY prior handler even
+                # when registration of another hook itself still raises.
+                # The fallback is permissible only for the exact audited
+                # Klipper handler table, never after third-party replacement.
+                for name,native,ours in reversed(old):
+                    table=getattr(self.gcode,'ready_gcode_handlers',None)
+                    live=getattr(self.gcode,'gcode_handlers',None)
+                    if (not isinstance(table,dict) or live is not table
+                            or table.get(name) not in (None,ours,native)):
+                        raise PostprintRefusal(
+                            'Cannot restore native G-code command: ownership changed')
+                    try:
+                        self.gcode.register_command(name,None)
+                        self.gcode.register_command(name,native)
+                    except Exception:
+                        # The same registration API may reject restoration.
+                        # Use the already validated shared dispatch mapping
+                        # only while there is no other registered owner.
+                        if table.get(name) not in (None,ours,native):
+                            raise PostprintRefusal(
+                                'Native hook replaced during rollback')
+                        table[name]=native
+                    require(table.get(name) is native,
+                            'Native hook restoration could not be verified')
             raise
         logging.info("AutoXY owner-supervised postprint addon installed: default OFF")
 
