@@ -81,6 +81,6 @@
     "src/auto_xy_postprint_file_adapter_rc16.py": "ef1b35ffbc08a784a339618505ecaacb1e2043c6",
     "src/auto_xy_postprint_release_gate_rc16.py": "4d91a553103c785377c401580aaf98ab0a0d0456",
     "src/auto_xy_postprint_pinned_sources_rc16.py": "4ee7cb560ff7ca19c00d00fbae936193ca00b825",
-    "src/auto_xy_postprint_release_coordinator_rc16.py": "5c2a6b46f23b9deb2e097307a82f5d116f0189e4"
+    "src/auto_xy_postprint_release_coordinator_rc16.py": "2fd07991d7cd6b5d88e61f4e068f752b51d7bf36"
   }
 }
