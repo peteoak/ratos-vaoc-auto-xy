@@ -16,7 +16,7 @@ import re
 
 PHASES={
     'PRECHECK', 'READ_ONLY_PREFLIGHT_PASS', 'BACKUP_FAILED', 'BACKUP_COMPLETE',
-    'SOURCE_INSTALL_IN_PROGRESS', 'SOURCES_INSTALLED',
+    'PREAPPLY_REFUSED', 'SOURCE_INSTALL_IN_PROGRESS', 'SOURCES_INSTALLED',
     'SERVICE_START_REQUESTED', 'VERIFY_NEW_RUNTIME',
     'NEW_RUNTIME_VERIFIED', 'INSTALL_FAILED',
     'RESTORE_ORIGINAL_SOURCES_IN_PROGRESS', 'SOURCE_RESTORE_FAILED',
@@ -43,7 +43,7 @@ def orchestrate(*, prove_idle_and_restart_capability,
                 backup_originals, apply_new_sources, restart_klipper,
                 verify_new_runtime, restore_sources,
                 verify_original_sources, verify_original_runtime,
-                durable_receipt):
+                durable_receipt, before_apply=None):
     """Run a fail-safe transition plan with a caller-owned durable journal.
 
     Every callback is a named, synchronous action that must raise on failure.
@@ -106,6 +106,30 @@ def orchestrate(*, prove_idle_and_restart_capability,
                     'source_state':'UNMODIFIED_BY_THIS_TRANSACTION',
                     'runtime_state':'ORIGINAL_RUNTIME_CONFIRMED',
                     'reason_code':'PRIVATE_BACKUP_OR_RECEIPT_FAILED',
+                    'printer_print_authorized':False,
+                    'postprint_motion_authorized':False}
+        raise TransactionRefused(record)
+
+    # Re-read active printer state AFTER the private backup, BEFORE touching
+    # a single live source byte. If the printer became busy, there is
+    # nothing to restore and NO Klipper restart may be requested. This
+    # explicitly prevents the previous test-path hazard: an idle check
+    # that fails inside apply_new_sources would otherwise invoke a
+    # destructive rollback/service restart while a new print was running.
+    try:
+        if before_apply is not None:
+            before_apply()
+    except Exception as exc:
+        try:
+            record=commit('PREAPPLY_REFUSED',
+                          source_state='UNMODIFIED_BY_THIS_TRANSACTION',
+                          runtime_state='ORIGINAL_RUNTIME_UNCHANGED',
+                          reason_code=_reason(exc))
+        except Exception:
+            record={'phase':'PREAPPLY_REFUSED',
+                    'source_state':'UNMODIFIED_BY_THIS_TRANSACTION',
+                    'runtime_state':'ORIGINAL_RUNTIME_UNCHANGED',
+                    'reason_code':'RECEIPT_WRITE_FAILED',
                     'printer_print_authorized':False,
                     'postprint_motion_authorized':False}
         raise TransactionRefused(record)
