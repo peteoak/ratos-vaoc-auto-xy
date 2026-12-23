@@ -218,6 +218,13 @@ class AutoXYRC16Handoff:
             raise self.printer.config_error(
                 'RC16 handoff could not initialise atomically: ' + str(exc))
         self.installed = True
+        # Klipper does not guarantee that this extension's ready callback
+        # runs before the optional postprint addon. The addon defers its
+        # hook registration until protected SD/resume guards are armed.
+        # Calling this after installed=True is essential: no camera motion
+        # and no early secondary G-code ownership before original protections.
+        if self._postprint is not None:
+            self._postprint.on_protected_handoff_armed()
 
     def _retention_safe_to_start(self):
         # A short in-memory status check ONLY; the cleanup worker makes its
