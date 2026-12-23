@@ -1,0 +1,169 @@
+"""RC16 postprint installer TRANSACTION STATE MACHINE (source-only).
+
+No privileged actions, network, printer APIs, service or filesystem I/O.
+All operations are supplied by a future source-pinned adapter. Crucially,
+source restore and Klipper service restart are SEPARATE facts, persisted in
+independent phases. Historical PR40 reported rollback failure even when
+file restoration succeeded but the subsequent service restart refused.
+
+Importing or calling this module alone does not authorize a deployment.
+No release installer uses this code until exact-source qualification.
+It validates operation order and truthful receipt phases only.
+
+Python 3.9. No unbounded retries or unguarded catch-and-continue.
+"""
+import re
+
+PHASES={
+    'PRECHECK', 'READ_ONLY_PREFLIGHT_PASS', 'BACKUP_COMPLETE',
+    'SOURCE_INSTALL_IN_PROGRESS', 'SOURCES_INSTALLED',
+    'SERVICE_START_REQUESTED', 'VERIFY_NEW_RUNTIME',
+    'NEW_RUNTIME_VERIFIED', 'INSTALL_FAILED',
+    'RESTORE_ORIGINAL_SOURCES_IN_PROGRESS', 'SOURCE_RESTORE_FAILED',
+    'ORIGINAL_SOURCES_RESTORED', 'ORIGINAL_SOURCE_RESTORE_UNVERIFIED',
+    'ORIGINAL_SERVICE_RESTART_REQUESTED', 'ORIGINAL_RUNTIME_CHECK_REQUESTED',
+    'ORIGINAL_RUNTIME_VERIFIED', 'ORIGINAL_RUNTIME_NOT_VERIFIED',
+}
+_SAFE_REASON=re.compile(r'[^A-Za-z0-9_ ]+')
+
+
+class TransactionRefused(RuntimeError):
+    def __init__(self, result):
+        self.result=result
+        super().__init__(result['phase']+': '+str(result.get('reason_code','REFUSED')))
+
+
+def _reason(exc):
+    # Never include exception text, local paths, camera credentials,
+    # printer.cfg content, private logs or user data in a receipt.
+    return _SAFE_REASON.sub('_',type(exc).__name__)[:70]
+
+
+def orchestrate(*, prove_idle_and_restart_capability,
+                backup_originals, apply_new_sources, restart_klipper,
+                verify_new_runtime, restore_sources,
+                verify_original_sources, verify_original_runtime,
+                durable_receipt):
+    """Run a fail-safe transition plan with a caller-owned durable journal.
+
+    Every callback is a named, synchronous action that must raise on failure.
+    durable_receipt(phase, metadata) must atomically commit the phase to
+    private storage, and must not silently return without persisting it.
+    All physical idle, source-hash, backup and service checks are performed
+    by a future independently audited caller; these are NOT proof of that
+    caller's correctness.
+
+    Success returns a dict with source/runtime states. Any incomplete
+    installation or recovery raises TransactionRefused with separate source
+    and runtime statuses. No print authorization is ever returned.
+    """
+    def commit(phase, **facts):
+        if phase not in PHASES:
+            raise ValueError('Unknown transaction phase')
+        payload={
+            'phase':phase,
+            'source_state':facts.get('source_state','UNVERIFIED'),
+            'runtime_state':facts.get('runtime_state','UNVERIFIED'),
+            'reason_code':facts.get('reason_code',''),
+            'printer_print_authorized':False,
+            'postprint_motion_authorized':False,
+        }
+        durable_receipt(phase,dict(payload))
+        return payload
+
+    # All prechecks are READ ONLY. Restart capability check must be
+    # completed before any source mutation or new service command.
+    try:
+        prove_idle_and_restart_capability()
+    except Exception as exc:
+        raise TransactionRefused({
+            'phase':'PRECHECK',
+            'source_state':'UNMODIFIED_BY_THIS_TRANSACTION',
+            'runtime_state':'UNVERIFIED',
+            'reason_code':_reason(exc),
+            'printer_print_authorized':False,
+            'postprint_motion_authorized':False,
+        })
+    commit('READ_ONLY_PREFLIGHT_PASS',
+           source_state='ORIGINAL_PRESUMED',
+           runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
+    # Backup/receipt failures must prevent file replacement.
+    backup_originals()
+    commit('BACKUP_COMPLETE',
+           source_state='ORIGINAL_BACKED_UP',
+           runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
+
+    try:
+        commit('SOURCE_INSTALL_IN_PROGRESS',
+               source_state='MAY_BE_PARTIAL',
+               runtime_state='ORIGINAL_RUNTIME_CONFIRMED')
+        apply_new_sources()
+        commit('SOURCES_INSTALLED',
+               source_state='NEW_SOURCE_VERIFIED')
+        commit('SERVICE_START_REQUESTED',
+               source_state='NEW_SOURCE_VERIFIED')
+        restart_klipper()
+        commit('VERIFY_NEW_RUNTIME',
+               source_state='NEW_SOURCE_VERIFIED')
+        verify_new_runtime()
+        return commit('NEW_RUNTIME_VERIFIED',
+                      source_state='NEW_SOURCE_VERIFIED',
+                      runtime_state='NEW_RUNTIME_CONFIRMED')
+    except Exception as original_error:
+        primary_reason=_reason(original_error)
+        try:
+            commit('INSTALL_FAILED',
+                   source_state='MAY_BE_PARTIAL',
+                   reason_code=primary_reason)
+            commit('RESTORE_ORIGINAL_SOURCES_IN_PROGRESS',
+                   source_state='MAY_BE_PARTIAL',
+                   reason_code=primary_reason)
+        except Exception:
+            # Cannot safely continue if the durable journal fails.
+            raise TransactionRefused({
+                'phase':'ORIGINAL_SOURCE_RESTORE_UNVERIFIED',
+                'source_state':'MAY_BE_PARTIAL',
+                'runtime_state':'UNVERIFIED',
+                'reason_code':'RECEIPT_WRITE_FAILED',
+                'printer_print_authorized':False,
+                'postprint_motion_authorized':False,
+            })
+        try:
+            restore_sources()
+        except Exception as restore_error:
+            result=commit('SOURCE_RESTORE_FAILED',
+                          source_state='MAY_BE_PARTIAL',
+                          reason_code=_reason(restore_error))
+            raise TransactionRefused(result)
+        try:
+            verify_original_sources()
+        except Exception as verify_error:
+            result=commit('ORIGINAL_SOURCE_RESTORE_UNVERIFIED',
+                          source_state='UNKNOWN',
+                          reason_code=_reason(verify_error))
+            raise TransactionRefused(result)
+        # Persist the *fact* of restored originals BEFORE trying to start
+        # Klipper again; PR40 conflated a failed restart with failed restore.
+        commit('ORIGINAL_SOURCES_RESTORED',
+               source_state='ORIGINAL_HASHES_VERIFIED',
+               reason_code=primary_reason)
+        try:
+            commit('ORIGINAL_SERVICE_RESTART_REQUESTED',
+                   source_state='ORIGINAL_HASHES_VERIFIED',
+                   reason_code=primary_reason)
+            restart_klipper()
+            commit('ORIGINAL_RUNTIME_CHECK_REQUESTED',
+                   source_state='ORIGINAL_HASHES_VERIFIED',
+                   reason_code=primary_reason)
+            verify_original_runtime()
+        except Exception as restart_or_verify_error:
+            result=commit('ORIGINAL_RUNTIME_NOT_VERIFIED',
+                          source_state='ORIGINAL_HASHES_VERIFIED',
+                          runtime_state='UNVERIFIED',
+                          reason_code=_reason(restart_or_verify_error))
+            raise TransactionRefused(result)
+        result=commit('ORIGINAL_RUNTIME_VERIFIED',
+                      source_state='ORIGINAL_HASHES_VERIFIED',
+                      runtime_state='ORIGINAL_RUNTIME_CONFIRMED',
+                      reason_code=primary_reason)
+        raise TransactionRefused(result)
