@@ -448,6 +448,17 @@ class AutoXYPostprintRC16:
                     and token==prep['nonce'],
                     'Untrusted/stale postprint success token')
             self._live_selected()
+            # The separate PostPrintSession guards its final measurement
+            # behind a witnessed success marker. The original beta never
+            # called witness_final_marker(), so all real measurements would
+            # have reported NOT_RUN even on an authenticated print ending.
+            # Witness only after the existing generated-file/nonce/terminal
+            # guard; never let native CANCEL_PRINT mark success.
+            if self.origin._bound is not None and self.session.status()['active']:
+                self.session.witness_final_marker(
+                    nonce=token,
+                    file_sha256=prep['sha'],
+                    from_trusted_processed_file=True)
         except Exception as exc:
             raise gcmd.error('Untrusted postprint completion command rejected: '+str(exc))
         self._end_active=True
