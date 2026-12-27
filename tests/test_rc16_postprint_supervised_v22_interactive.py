@@ -217,6 +217,20 @@ class FullSourceInstallIntegration(unittest.TestCase):
         self.assertEqual(self.fake.restarts,0)
         self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
 
+    def test_manual_rollback_auth_denial_does_not_modify_installed_sources(self):
+        installed=v22._install()
+        before=self.fi.cfg.read_bytes()
+        self.assertEqual(self.fake.restarts,1)
+        with patch.object(v22,'_service_permission',return_value=False):
+            with self.assertRaisesRegex(
+                    v22.InstallerRefused,
+                    'INTERACTIVE_SUDO_AUTHORIZATION_REFUSED_BEFORE_ROLLBACK'):
+                v22._rollback(installed['receipt'],False)
+        self.assertEqual(self.fi.cfg.read_bytes(),before)
+        self.assertEqual(self.fake.restarts,1)
+        self.assertTrue((self.fi.roots['extras']/
+                         'auto_xy_postprint_rc16.py').is_symlink())
+
     def test_reconciled_nonzero_installs_only_when_full_loaded_guards_pass(self):
         self.fake.exit_codes={1:1}
         result=v22._install()
