@@ -228,6 +228,80 @@ class SourceTransaction:
         return {'backed_up':sum(e['existed'] for e in entries.values()),
                 'printer_print_authorized':False}
 
+    def resume_private_backup(self,receipt_path):
+        """Read-only recovery of a source-only transactional backup.
+
+        Validate exact fixed layout, allowed aliases, candidate source
+        revision and original private backups. A killed installer cannot
+        rely on in-memory source snapshots. Never overwrite owner changes.
+        """
+        path=Path(receipt_path)
+        root=self.roots['backups']
+        need(path.name=='phase_receipt.json' and
+             path.parent.parent==root and
+             path.parent.name not in ('.','..') and
+             not path.parent.is_symlink() and path.parent.is_dir() and
+             root.is_dir() and not root.is_symlink(),
+             'UNTRUSTED_PRIVATE_RECEIPT_PATH')
+        need(stat.S_IMODE(path.parent.stat().st_mode)&0o077==0,
+             'BACKUP_FOLDER_NOT_PRIVATE')
+        raw,_=read(path)
+        receipt=json.loads(raw.decode('utf-8'))
+        need(isinstance(receipt,dict) and
+             receipt.get('format')==SCHEMA and
+             isinstance(receipt.get('phases'),list) and
+             0<len(receipt['phases'])<=64,
+             'UNKNOWN_OR_EMPTY_PHASE_RECEIPT')
+        index_raw,_=read(path.parent/'source_receipt.json')
+        index=json.loads(index_raw.decode('utf-8'))
+        need(isinstance(index,dict) and
+             index.get('format')==SCHEMA and
+             isinstance(index.get('entries'),dict) and
+             set(index['entries'])==PAYLOAD|{CONFIG},
+             'INVALID_PRIVATE_SOURCE_INDEX')
+        items=index['entries']
+        originals={}
+        for idx,alias in enumerate(sorted(PAYLOAD|{CONFIG})):
+            item=items[alias]
+            need(isinstance(item,dict) and
+                 set(item)=={'existed','mode','backup','before','after'},
+                 'INVALID_BACKUP_INDEX_ENTRY')
+            expected_exists=alias in REPLACEMENTS or alias==CONFIG
+            need(item['existed'] is expected_exists,
+                 'UNEXPECTED_OLD_FILE_PROVENANCE')
+            if alias in PAYLOAD:
+                need(item['after']==sha(self.payload[alias]),
+                     'BACKUP_FOR_DIFFERENT_RELEASE')
+            if expected_exists:
+                need(item['backup']=='original_%02d'%idx and
+                     isinstance(item['mode'],int) and
+                     0<=item['mode']<=0o777 and
+                     isinstance(item['before'],str) and
+                     len(item['before'])==64,
+                     'INVALID_ORIGINAL_SOURCE_RECORD')
+                original,_=read(path.parent/item['backup'])
+                need(sha(original)==item['before'],
+                     'PRIVATE_BACKUP_HASH_MISMATCH')
+                if alias in ORIGINALS:
+                    need(sha(original)==ORIGINALS[alias],
+                         'UNRECOGNISED_ORIGINAL_BACKUP')
+                originals[alias]=(original,item['mode'])
+            else:
+                need(item['backup'] is None and item['mode'] is None and
+                     item['before'] is None,
+                     'UNEXPECTED_NEW_FILE_BACKUP_METADATA')
+        cfg=originals[CONFIG][0]
+        need(items[CONFIG]['after']==sha(cfg+INCLUDE) and
+             b'[include auto_xy_postprint_rc16.cfg]' not in cfg,
+             'PRINTER_CONFIG_BACKUP_CONFLICT')
+        self.backup=path.parent
+        self.before=originals
+        self.entries=items
+        self.phases=receipt['phases']
+        return {'status':'PRIVATE_ORIGINALS_VERIFIED_FOR_RECOVERY',
+                'source_restored':False,'runtime_verified':False,
+                'printer_print_authorized':False}
+
     def _backup_index(self):
         need(self.entries is not None,'BACKUP_NOT_READY')
         raw=json.dumps({'format':SCHEMA,'entries':self.entries},

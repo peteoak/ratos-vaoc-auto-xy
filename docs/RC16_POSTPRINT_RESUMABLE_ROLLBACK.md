@@ -1,0 +1,13 @@
+# RC16 postprint — resumed private-source rollback after interrupted install
+
+**27 December 2026 — source-only development.** The installed RatOS printer was previously confirmed fully restored to original RC16 with 13/13 active protected guards. The optional postprint addon is not installed. Historical PR40 installer is suspended and may not be rerun.
+
+The approved installation protocol follows the owner's explicit decision: **the operator is responsible for keeping the printer idle, and not starting a print throughout installation or rollback**. No automatic global print-start lock is required. Software continues to refuse a detected active print/SD, native VAOC or unresolved AutoXY fault during checks, but a status snapshot alone cannot guarantee exclusivity.
+
+## Crash recovery without prior Python state
+
+`src/auto_xy_postprint_file_adapter_rc16.py` now includes `SourceTransaction.resume_private_backup(receipt_path)` for a future *new* installer `rollback --receipt` command. It accepts only a private `phase_receipt.json` immediately inside the exact approved backup root, validates private directory permissions, exact backup-index schema and destination alias set, the presence and SHA256 of each original backed-up source file, exact five-version code hashes, candidate source SHA256 pins and the original printer configuration with precisely recorded include transformation. It **reads only**; no motor, printer, file writes or service calls are performed. If any file, backup, mode, revision or receipt is mismatched, it refuses before touching original source data. The existing `restore_sources()` still first prevalidates every current destination hash so a subsequent owner modification is not overwritten.
+
+New tests in `tests/test_rc16_postprint_private_receipt_resume.py` use the actual reviewed GitHub sources under disposable tempdirs. They cover successful restoration from a newly constructed object after old installer state is lost, a different candidate release being refused, a missing backed-up original being refused, receipt directory traversal rejection and a file changed by the owner being preserved.
+
+**Not a deployable release.** A separate new source-pinned installer CLI, real Moonraker status reader, bounded Klipper service restart and phase-accurate operator rollback are still being developed. A previous filename or the historical PR40 installed audit does not grant write authorization. Physical nozzle travel and post-print images are not yet verified.
