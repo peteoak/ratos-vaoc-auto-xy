@@ -1,0 +1,19 @@
+# RC16 postprint v2.1 — 27 December 2026 06:57 failure: both restart commands exit 1
+
+**New owner-submitted actual RatOS evidence.** The supervised v2.1 installation receipt `/home/pi/AutoXY_Postprint_RC16_Backups/20261227T065737-05d67a552ad09c29/phase_receipt.json` reported:
+
+- `INSTALL_NOT_VERIFIED`, `ORIGINAL_RUNTIME_NOT_VERIFIED`, `source_state=ORIGINAL_HASHES_VERIFIED`.
+- Both restart attempts independently returned `KLIPPER_RESTART_NONZERO_EXIT_1`, with `service_generation_verified=false` and `reconciled=false`. The new v2.1 generation verification therefore **did not accept an old running process as success**.
+- Immediately afterward, the owner ran `rc16_postprint_supervised_v21.py status`, which reported `ORIGINAL_RC16_IDLE_READY`, `postprint_installed=false`, `printer_print_authorized=false` and `postprint_motion_authorized=false`. This is a separate valid ready-state snapshot, not proof of new postprint installation or a real hardware test.
+
+Thus **the exact failed sudo/systemctl command returned exit code 1 twice; the previously hidden restart error is now known to be a nonzero exit, but the reason for exit code 1 is not established**. The two zero-result sudo `-n -l` queries performed earlier only verify that a policy query succeeded; they do not prove noninteractive actual command authentication or a successful restart. Possible categories requiring evidence include missing NOPASSWD authentication, systemd unit refusing manual stop/start, or an unsuccessful service restart job. Do not assert any of these as the actual cause without site evidence. The original source SHA restoration and subsequently loaded protected runtime are established by owner output. There is no reason to run the same installer or another rollback while original RC16 reports ready.
+
+## Targeted bounded read-only check
+
+New script `scripts/rc16_postprint_v21_exit1_readonly.py` reads **only** the approved private phase receipt, restricts the incident window automatically to **27 December 2026 06:42:37–07:12:37 in the Pi clock**, and examines current allowlisted `systemctl show` unit properties (including `RefuseManualStart`, `RefuseManualStop`, `CanStart`, `CanStop`, `NeedDaemonReload`). It probes the exact `sudo -n -l` **policy only**, classifying whether the output mentions `NOPASSWD:` or `PASSWD:` without exposing sudoers rules. It checks two bounded read-only journal streams: `klipper.service` and the `sudo` syslog identifier. Reports counts of error categories only, never private logs or passwords, process IDs, service file paths, printer.cfg, offsets or camera images.
+
+Even if the journal has zero visible entries, that is only a lack of accessible evidence. An observed `RefuseManualStop=yes` or sudo `PASSWD` marker would narrow the diagnosis but is not absolute proof about the historical event. Only act on grounded observations. This script makes **NO** service restart, file write, printer command, G-code, motion, camera or configuration change; no `sudo` execution except the non-executing `sudo -n -l` policy query. Independent synthetic tests cover exact private receipt window, symlink/hardlink/path and phase refusals, unit status allowlisting, safe sudo policy classification, limited journal output, and no write/restart actions.
+
+## Release status
+
+Both the failed v2 and v2.1 installers remain **SUSPENDED**, as does the earlier PR40 installer. Do not recommend a new installation attempt until the actual command-exit failure is understood and a corrected installer has been independently tested. Owner remains solely responsible for preventing other print starts during future installation; no software-exclusive maintenance lock is required. Existing original RC16 printing still needs its normal fresh two-tool homing/heatsoak/camera calibration checks; status does not establish physical print quality.
