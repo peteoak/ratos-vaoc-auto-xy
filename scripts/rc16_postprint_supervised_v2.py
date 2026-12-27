@@ -336,6 +336,33 @@ class InstallationFailure(Exception):
         super().__init__(result['status'])
 
 
+def _confirmed_idle_even_if_addon_did_not_load(runtime,info):
+    """Read-only minimal motion/print checks for explicit manual recovery.
+
+    A failed new Klipper addon may leave the service ready but its
+    protected handoff/cancellation hooks missing. That is exactly
+    when the owner may need to recover from private backups. Do not
+    require the broken addon to validate itself, but NEVER accept an
+    actually active print, virtual SD job or native VAOC operation.
+    A true result does not replace the owner's no-new-prints promise.
+    """
+    if not isinstance(info,dict) or info.get('state')!='ready':
+        return False
+    try:
+        ps=runtime['print_stats']
+        sd=runtime['virtual_sdcard']
+        vaoc=runtime['gcode_macro _VAOC']
+        handoff=runtime.get('auto_xy_ratos_handoff_rc16',{})
+        return (isinstance(ps,dict) and
+                ps.get('state') in ('standby','complete','cancelled','error')
+                and isinstance(sd,dict) and sd.get('is_active') is False
+                and isinstance(vaoc,dict) and vaoc.get('is_started') is False
+                and isinstance(handoff,dict) and
+                handoff.get('busy') is False)
+    except (TypeError,KeyError,AttributeError):
+        return False
+
+
 def _rollback(receipt,ack_offline):
     """Explicit owner rollback; never resume old failed PR40 installer."""
     raw=_load_private_candidate(receipt)
@@ -354,9 +381,14 @@ def _rollback(receipt,ack_offline):
         if info.get('state')=='ready':
             # Under NO circumstance may offline ACK bypass a known busy,
             # paused, unguarded, or VAOC-active printer.
-            refuse(_probe(gate.after_install,active,info) or
-                   _probe(gate.preinstall,active,info),
-                   'ACTIVE_PRINTER_NOT_IDLE_OR_PROTECTED')
+            if not (_probe(gate.after_install,active,info) or
+                    _probe(gate.preinstall,active,info)):
+                # Explicit EXTRA owner recovery acknowledgement permits
+                # correcting a broken-but-idle Klipper addon. It never
+                # bypasses known active print/SD/native VAOC/motor activity.
+                refuse(ack_offline and
+                       _confirmed_idle_even_if_addon_did_not_load(active,info),
+                       'ACTIVE_PRINTER_NOT_IDLE_OR_PROTECTED')
         else:
             refuse(ack_offline,
                    'KLIPPER_NOT_READY_OFFLINE_ACK_REQUIRED')
