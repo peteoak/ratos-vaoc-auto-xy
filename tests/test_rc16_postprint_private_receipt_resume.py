@@ -59,7 +59,7 @@ class RecoveryAfterProcessExit(unittest.TestCase):
         self.assertEqual(self.fixture.cfg.read_bytes(),before)
 
     def test_missing_private_original_source_snapshot_refuses(self):
-        (self.old.backup/'original_00').unlink()
+        (self.old.backup/self.old.entries['config/printer.cfg']['backup']).unlink()
         other=self.fresh()
         before=self.fixture.cfg.read_bytes()
         with self.assertRaises(FileNotFoundError):
