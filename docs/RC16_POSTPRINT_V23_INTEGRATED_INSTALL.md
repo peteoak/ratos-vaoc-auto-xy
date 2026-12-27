@@ -20,4 +20,46 @@ CI/merge must be completed before publishing any owner download or installation 
 
 ## Owner-facing command sequence AFTER source qualification
 
-The immutable merged release SHA will be populated after CI acceptance. **Do not run the placeholder.** First provide a read-only `check` command, then only if accepted and operator maintains no-new-prints, separately supervised `install` and `status`; if failure, inspect receipt rather than blindly retry.
+## PR #56 merged — source-pinned first supervised verification
+
+Reviewed head `84ec164d3a9735ea98de193453c88152c0e22a4c` passed **944 automated tests executed, 5 skipped, zero failures** (RC15 offline review workflow 52110110416, job 161130896753); PR #56 merged to immutable main Git SHA `81f2558ab583405eb3c5f4a78120f8bee854bf0a`. The versioned v2.3 standalone source Git blob is `6e54d1538c2a414334f370d2748ccca2d8209297`. The separate RC16 development workflow remains unsuccessful; these are offline source/filesystem + fake Klipper/systemd tests, NOT physical printer verification.
+
+**Read-only download and check FIRST (no printer writes, sudo password prompt or restart):**
+
+```bash
+REV=81f2558ab583405eb3c5f4a78120f8bee854bf0a
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_supervised_v23.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v23.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v23.py check
+```
+
+Required preflight: `READY_FOR_OPERATOR_SUPERVISED_INSTALL`, `ORIGINAL_RC16_IDLE_READY`, five approved original source hashes, `interactive_sudo_authorization_required_at_install=true`. A successful check does NOT change printer files and does not prove actual Klipper startup or camera behavior.
+
+**ONLY after preflight passes and owner ensures NO new print starts throughout installation, supervised v2.3 install:**
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v23.py install \
+  --ack-idle-maintenance-window --ack-supervised-postprint
+```
+
+The process requires a real interactive SSH terminal, prompts for the owner's sudo password via `sudo -v` if needed, and uses `sudo systemctl restart klipper` without `-n`. The password is not collected in receipts or chat. A successful install must report `NEW_RUNTIME_VERIFIED` and private `phase_receipt.json` path. No opt-in postprint motion is enabled automatically.
+
+**Verify loaded protected startup after install:**
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v23.py status
+```
+
+Expected `POSTPRINT_RUNTIME_GUARDS_VERIFIED`. If the installer or status reports failure, or Klipper fails to start/heater_bed.control is missing, DO NOT print, DO NOT issue `SAVE_CONFIG` and do NOT rerun the installer. Report exact result and private receipt path for safe source/runtime recovery analysis.
+
+**Explicit receipt rollback only if needed**, using the exact new private receipt path and owner-maintained physically idle condition:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v23.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/ACTUAL_RECEIPT_DIRECTORY/phase_receipt.json
+```
+
+`--ack-offline-recovery` is reserved for an unqueryable or broken runtime when the owner has independently verified the printer is physically idle, and does not bypass known active print, virtual-SD or native VAOC. After success, postprint native motion still requires a separate **single selected safe two-tool print supervised by the owner**, with finished part/tool clearance verified before enabling next-print diagnostic. Earlier PR40/v2/v2.1/v2.2 installers remain suspended.
