@@ -161,6 +161,27 @@ class StandaloneV2Tests(unittest.TestCase):
         self.assertEqual(self.startups,1)
         self.assertTrue((self.fi.roots['extras']/'auto_xy_postprint_rc16.py').is_symlink())
 
+    def test_explicit_ack_recovers_broken_but_idle_new_addon(self):
+        installed=v2._install()
+        self.runtime_missing_guard=True
+        result=v2._rollback(installed['receipt'],True)
+        self.assertEqual(result['status'],'ORIGINAL_RUNTIME_VERIFIED')
+        self.assertEqual(self.startups,2)
+        self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
+
+    def test_native_vaoc_active_refuses_broken_runtime_recovery_even_with_ack(self):
+        installed=v2._install()
+        self.runtime_missing_guard=True
+        def running_vaoc():
+            status,info=self.snapshot()
+            status['gcode_macro _VAOC']['is_started']=True
+            return status,info
+        with patch.object(v2,'_snapshot',side_effect=running_vaoc):
+            with self.assertRaisesRegex(
+                    v2.InstallerRefused,'ACTIVE_PRINTER_NOT_IDLE_OR_PROTECTED'):
+                v2._rollback(installed['receipt'],True)
+        self.assertEqual(self.startups,1)
+
     def test_read_only_status_classifies_active_original_and_new_runtime(self):
         self.assertEqual(v2._readonly_status()['status'],
                          'ORIGINAL_RC16_IDLE_READY')
