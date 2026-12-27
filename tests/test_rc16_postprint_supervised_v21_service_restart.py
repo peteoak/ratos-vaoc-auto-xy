@@ -37,9 +37,13 @@ class ServiceHarness:
         self.raw_commands=[]
         self.disable_generation=False
         self.never_active=False
+        self.stop_on=set()
+        self.active=True
 
     def info(self):
         self.show_calls+=1
+        if not self.active:
+            return unit(0,'',active='inactive',sub='dead')
         return unit(self.pid,self.inv,
                     'failed' if self.never_active else 'active',
                     'failed' if self.never_active else 'running')
@@ -53,7 +57,12 @@ class ServiceHarness:
             return CompletedProcess(command,0,output,b'')
         if 'restart' in command and '-l' not in command:
             self.restarts+=1
-            if not self.disable_generation:
+            if self.restarts in self.stop_on:
+                self.active=False
+                self.pid=0
+                self.inv=''
+            elif not self.disable_generation:
+                self.active=True
                 self.pid+=100
                 self.inv=('%032x'%self.pid)
             if self.restarts in self.throw_on:
@@ -206,6 +215,24 @@ class FullSourceInstallIntegration(unittest.TestCase):
                             for k in caught.exception.result['restart_proof']))
         self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
         self.assertFalse((self.fi.roots['extras']/'auto_xy_postprint_rc16.py').is_symlink())
+
+    def test_initial_failed_restart_stops_unit_recovery_starts_original_again(self):
+        self.fake.stop_on={1}
+        self.fake.exit_codes={1:1}
+        with patch.object(v21,'SERVICE_GENERATION_TIMEOUT',0.01),\
+             patch.object(v21.time,'sleep',return_value=None):
+            with self.assertRaises(v21.InstallationFailure) as caught:
+                v21._install()
+        self.assertEqual(caught.exception.result['phase'],
+                         'ORIGINAL_RUNTIME_VERIFIED')
+        self.assertEqual(self.fake.restarts,2)
+        self.assertEqual(caught.exception.result['restart_proof'][0]['command_status'],
+                         'KLIPPER_RESTART_NONZERO_EXIT_1')
+        self.assertFalse(caught.exception.result['restart_proof'][0][
+                         'service_generation_verified'])
+        self.assertTrue(caught.exception.result['restart_proof'][1][
+                        'service_generation_verified'])
+        self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
 
     def test_failed_service_generation_and_restore_proven_separately(self):
         self.fake.disable_generation=True
