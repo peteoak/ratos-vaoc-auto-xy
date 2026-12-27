@@ -89,7 +89,7 @@ class StandaloneV21ServiceTests(unittest.TestCase):
                              v21.BUNDLED_HASHES[name])
             self.assertTrue(ast.parse(source,feature_version=(3,9)).body)
         self.assertEqual(v21.BUNDLED_SOURCE_COMMIT,
-                         'f070aaf91991a6687c658511d7e377562a933cb9')
+                         '75644beff1a54dd4b1fda71bf06c44eddfcb28d2')
 
     def test_normal_restart_requires_real_new_service_generation(self):
         v21._restart()
