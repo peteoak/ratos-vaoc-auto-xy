@@ -26,4 +26,42 @@ These are **offline tests and a supervised installation candidate**; they cannot
 
 The six embedded backend modules are pinned by reviewed Git blob SHA. The ten candidate postprint modules/config files are independently pinned to immutable PR47. Automated unit tests exercise new/old `InvocationID`, stable and transient PID, missing properties, command nonzero/timeout with and without actual service restart, and source-level blocked/running printer checks; end-to-end tests apply the exact source changes in disposable temporary directories using fake Moonraker, systemctl and sudo. No physical printer restart, machine motion, nozzle camera captures or verification has occurred.
 
-A new immutable v2.1 download/install/rollback command sequence will be published only after all available offline release tests pass. Until then the user should continue their restored original RC16 (subject to normal per-print protected checks) and **not run the failed v2 installer again**.
+## PR #52 release acceptance — 27 December 2026
+
+The NEW v2.1 source bundle was merged as commit `16cf366a4ee6deec6ce5c6639aa2ecef3d6c9756`, executable source Git blob `db7f714c65347b3ef35bb73cd884d3c3b0dc41f5`. Its reviewed head passed **883 automated tests executed, 5 skipped, zero failures** (RC15 offline review workflow 52071126296, job 161005982565). Separate RC16-development workflow remains failing; do not claim all workflows green. Tests were synthetic systemd/Moonraker and disposable filesystem I/O; the printer has NOT been restarted/tested with v2.1.
+
+**First owner operation is READ ONLY and MUST precede any install.** Download exactly the immutable file, then run the `check` command, and report its output before taking further printer actions:
+
+```bash
+REV=16cf366a4ee6deec6ce5c6639aa2ecef3d6c9756
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_supervised_v21.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v21.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v21.py check
+```
+
+Required output: `READY_FOR_OPERATOR_SUPERVISED_INSTALL`, with `ORIGINAL_RC16_IDLE_READY`, 5 original source hashes accepted, and a discoverable live service-generation baseline. A passing preflight does **NOT** prove a real restart or authorize physical nozzle movement.
+
+**After that preflight succeeds**, for a separate owner-controlled idle maintenance period with no new print starts, the supervised v2.1 installation command is:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v21.py install \
+  --ack-idle-maintenance-window --ack-supervised-postprint
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v21.py status
+```
+
+Required statuses: installation `NEW_RUNTIME_VERIFIED`, follow-up `POSTPRINT_RUNTIME_GUARDS_VERIFIED`. Record the exact private `phase_receipt.json` path and sanitized `restart_proof`, which now independently confirms a new running Klipper incarnation. If any failure occurs, do NOT print and do NOT repeat the same installer; inspect returned receipt/source/runtime states first.
+
+**Recovery, only if needed:** while the owner keeps the printer idle, use the actual private path displayed by v2.1 (not a guessed folder):
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v21.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/ACTUAL_RECEIPT_FOLDER/phase_receipt.json
+```
+
+An additional `--ack-offline-recovery` is appropriate only when Klipper runtime cannot be queried or an addon is broken but printer hardware is independently known idle; it never overrides a known printing, paused, SD-active or VAOC-active state.
+
+**Never use historical PR40, failed v2, or an unpinned branch installer for a third attempt.** The existing original RC16 has been restored and subsequently verified `ORIGINAL_RC16_IDLE_READY` without postprint; normal two-tool jobs still require their existing fresh per-print homing, heatsoak and camera alignment before protected printing. The user controls future actual printer commissioning and safe finished-object clearance for any opt-in post-print VAOC.
+
