@@ -64,7 +64,6 @@ SERVICE_TIMEOUT=45
 STATUS_OBJECTS=(
     'configfile','print_stats','virtual_sdcard','gcode_macro _VAOC',
     'auto_xy_ratos_handoff_rc16','save_variables',
-    'auto_xy_postprint_rc16',
 )
 LOAD_ORDER=(
     'auto_xy_postprint_install_transaction_rc16',
@@ -119,7 +118,20 @@ def _snapshot():
     refuse(isinstance(reply.get('result'),dict) and
            isinstance(reply['result'].get('status'),dict),
            'MOONRAKER_STATUS_MISSING')
-    return reply['result']['status'],info
+    state=reply['result']['status']
+    # The new addon object is NOT present on the original owner's
+    # restored printer. Moonraker can refuse queries for unknown objects.
+    # Only query it when the *loaded* Klipper config declares that section.
+    config=state.get('configfile',{}).get('config',{})
+    if isinstance(config,dict) and 'auto_xy_postprint_rc16' in config:
+        addon=json.loads(_get(
+            MOONRAKER+'/printer/objects/query?auto_xy_postprint_rc16'))
+        extra=addon.get('result',{}).get('status',{})
+        refuse(isinstance(extra,dict) and
+               'auto_xy_postprint_rc16' in extra,
+               'POSTPRINT_OBJECT_DECLARED_BUT_NOT_QUERYABLE')
+        state.update(extra)
+    return state,info
 
 
 def _service_executable():
@@ -333,18 +345,23 @@ def _rollback(receipt,ack_offline):
     gate=sys.modules['auto_xy_postprint_release_gate_rc16']
     try:
         active,info=_snapshot()
-        # On a live ready Klipper, enforce full original or addon runtime
-        # state before any rollback, no print/VAOC in progress.
-        if not (_probe(gate.after_install,active,info) or
-                _probe(gate.preinstall,active,info)):
-            raise InstallerRefused('PRINTER_NOT_IDLE_OR_PROTECTED')
-    except Exception as exc:
-        if not ack_offline:
-            raise InstallerRefused(
-                'PRINTER_RUNTIME_UNAVAILABLE_OR_UNSAFE_USE_OFFLINE_RECOVERY_ACK')
-        # Owner explicitly accepts responsibility that there is no print,
-        # no hardware movement and no VAOC despite a broken Klipper service.
-        # This is NOT proof of offline printer state.
+    except (OSError,ValueError,KeyError,InstallerRefused):
+        # Offline recovery requires the owner's additional explicit
+        # acknowledgement, and only applies when the runtime cannot be
+        # queried. It never bypasses a known running print.
+        refuse(ack_offline,'PRINTER_RUNTIME_UNAVAILABLE_OFFLINE_ACK_REQUIRED')
+    else:
+        if info.get('state')=='ready':
+            # Under NO circumstance may offline ACK bypass a known busy,
+            # paused, unguarded, or VAOC-active printer.
+            refuse(_probe(gate.after_install,active,info) or
+                   _probe(gate.preinstall,active,info),
+                   'ACTIVE_PRINTER_NOT_IDLE_OR_PROTECTED')
+        else:
+            refuse(ack_offline,
+                   'KLIPPER_NOT_READY_OFFLINE_ACK_REQUIRED')
+        # Owner accepts responsibility that the printer is physically
+        # idle when Klipper is down or not ready. No software exclusivity.
     agent.file.durable_receipt('RESTORE_ORIGINAL_SOURCES_IN_PROGRESS', {
         'phase':'RESTORE_ORIGINAL_SOURCES_IN_PROGRESS',
         'source_state':'MAY_BE_PARTIAL','runtime_state':'UNVERIFIED',
