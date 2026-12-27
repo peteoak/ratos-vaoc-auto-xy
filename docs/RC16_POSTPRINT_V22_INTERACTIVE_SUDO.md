@@ -21,3 +21,46 @@ The owner remains responsible for no print starting during installation/rollback
 ## Offline test scope
 
 tests/test_rc16_postprint_supervised_v22_interactive.py uses real candidate/original bytes in disposable tempdirs, fake Moonraker, fake service restarts, and mocked sudo. It checks read-only policy without prompting, TTY refusal, literal sudo -v preauthorization with terminal stream inheritance, exact restart command without -n, refusal on wrong password, original-file rollback, and loaded runtime checks. These are offline tests, not printer qualification. Only after CI/merge should an immutable download revision and read-only preflight command be provided; the failed older installer files must never be rerun.
+## PR #54 merged — source-pinned supervised release
+
+PR #54 merged at immutable Git commit 71821485aa183d1e1ee65cb84d3c57cb6264a865. The reviewed head passed **912 automated tests executed, 5 skipped, zero failures** in the RC15 offline review workflow 52107839328 (job 161123662106). The separate RC16-development workflow remains unsuccessful; this is not a claim that all CI is green or that any printer was physically tested. The single-file v2.2 installer reviewed Git blob is `49e5d75f59e8991c64ba4cdddff1dba4f57908d1`.
+
+**First owner operation: download and READ-ONLY CHECK.** No sudo password prompt occurs at this stage; the check does not restart Klipper or modify printer files.
+
+```bash
+REV=71821485aa183d1e1ee65cb84d3c57cb6264a865
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_supervised_v22.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v22.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v22.py check
+```
+
+Expected status `READY_FOR_OPERATOR_SUPERVISED_INSTALL` with original RC16 loaded and all five source digests. The read-only check will indicate `interactive_sudo_authorization_required_at_install=true`, which is expected, not a failed check.
+
+**Only after the read-only check passes** and the owner independently commits to preventing ALL new print starts during installation/rollback, the FIRST supervised hardware installation command is:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v22.py install \
+  --ack-idle-maintenance-window --ack-supervised-postprint
+```
+
+The installer demands an actual interactive SSH TTY and runs `sudo -v` before any code backups/changes. It may prompt for the owner's sudo password (enter privately at the terminal; do not share it in chat). It then issues `sudo systemctl restart klipper` with terminal streams inherited; an additional password prompt is possible if sudo authentication has expired. A successful source+restart+live protected runtime result must be `NEW_RUNTIME_VERIFIED`. Do not print if installation is refused.
+
+Check after installation:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v22.py status
+```
+
+Expected status `POSTPRINT_RUNTIME_GUARDS_VERIFIED` with NEXT OFF. **A successful installed-runtime check is NOT a physical nozzle alignment verification.** Any post-print camera trial remains manually opted in for one selected safe two-tool job, owner-supervised for clearance.
+
+If recovery is necessary, first consult the emitted phase/source/runtime result; source-restored/runtime-unverified is different from source-failed restore. Do not reflexively restart or run rollback again. Manual rollback uses the actual receipt path, with the owner maintaining physical idle and entering password if prompted:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v22.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/ACTUAL_RECEIPT_DIRECTORY/phase_receipt.json
+```
+
+An additional `--ack-offline-recovery` is only for actual broken/unknown Klipper runtime with independently verified physical idle, and never overrides known printing, paused, virtual-SD or active VAOC. Keep private backup/config files off GitHub. **Do not run suspended historical PR40, v2 or v2.1 installers.**
