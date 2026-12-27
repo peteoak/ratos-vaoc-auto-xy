@@ -56,7 +56,7 @@ def with_postprint_include(cfg):
     markers=[]
     offset=0
     for line in cfg.splitlines(keepends=True):
-        if line.rstrip(b'\\r\\n')==SAVE_CONFIG_MARKER:
+        if line.rstrip(b'\r\n')==SAVE_CONFIG_MARKER:
             markers.append(offset)
         offset+=len(line)
     need(len(markers)<=1,'MULTIPLE_SAVE_CONFIG_MARKERS')
