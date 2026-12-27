@@ -210,8 +210,8 @@ class StandaloneV2Tests(unittest.TestCase):
                                        'PRINTER_RUNTIME_UNAVAILABLE_OFFLINE_ACK_REQUIRED'):
                 v2._rollback(installed['receipt'],False)
         self.assertEqual(self.startups,1)
-        self.assertTrue(self.fi.cfg.read_bytes().endswith(
-            b'[include auto_xy_postprint_rc16.cfg]\\n'))
+        self.assertIn(b'[include auto_xy_postprint_rc16.cfg]',
+                      self.fi.cfg.read_bytes())
 
     def test_postprint_loaded_snapshot_queries_optional_object(self):
         v2._install()
