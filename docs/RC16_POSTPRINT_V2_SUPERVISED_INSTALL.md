@@ -18,10 +18,10 @@ A successful restart is not accepted unless Moonraker confirms original handoff 
 
 ## Intended supervised commands after release verification
 
-**The exact immutable installer script commit will be filled in after complete CI and release review; DO NOT copy placeholders as real installation commands.**
+**Source/CI qualified for a FIRST owner-supervised printer installation only, with physical testing still pending.** The download below is pinned to the reviewed and merged v2 installer. Do not execute the historical failed PR40 script.
 
 ```bash
-REV=PINNED_INSTALLER_RELEASE_COMMIT
+REV=a4b2d3aa685eacd4e16464e4179ba477f3162c7a
 mkdir -p /home/pi/AutoXY_Diagnostics
 curl -fL --retry 3 \
   "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_supervised_v2.py" \
