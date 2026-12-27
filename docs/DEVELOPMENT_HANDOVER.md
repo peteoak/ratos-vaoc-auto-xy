@@ -483,3 +483,22 @@ Owner furnished exact private receipt for the 27 Dec 06:00 failed PR50 v2 instal
 Engineering in this iteration: source-only transaction `_reason` now preserves only fixed privacy-safe `KLIPPER_RESTART_NONZERO_EXIT_N` / `KLIPPER_RESTART_TIMEOUT` / `KLIPPER_RESTART_OSERROR` / `KLIPPER_RESTART_COMMAND_MISSING` codes separately for first failed install and second failed rollback restart, retaining type-only for arbitrary exceptions. **Already downloaded immutable v2 on Pi does NOT receive this change**. Added exact incident **READ-ONLY** `scripts/rc16_postprint_v2_restart_stage_readonly.py`, which validates the private receipt path and phase order, checks the current Klipper service state and sudo restart **policy only** (does NOT restart), and counts coarse systemd journal categories in a bounded Dec27 05:55–06:30 Pi-local historical window, never exposing raw entries/private config/G-code/credentials. Journal categorization is advisory; impossible to reconstruct discarded restart exception from the receipt. New regression tests inject different initial and rollback errors and verify secret-safe receipts, read-only command ownership, limited journal categories and path/symlink refusal.
 
 See `docs/RC16_POSTPRINT_V2_RESTART_FAILURE_20261227.md`. User is responsible for preventing new prints during installation as explicitly agreed; no automatic exclusive maintenance guard required. Await a single targeted read-only service diagnostic on the actual printer before producing/authorizing another supervised installation. The separate RC16 development workflow remains separately failing; do not claim all CI green.
+
+## 27 December 2026 — PR #51 MERGED: exact proof of dual systemctl restart-command failures; targeted read-only diagnostic
+
+PR #51 merged at `dd55d5ec7aad16085065adbb2bc9511638f02d4c`. Final branch head `194862c8bb9034868e5773013f594f61a651b2fa` passed **860 automated tests, 5 skipped, zero failures** in RC15 offline review run 52067144653 (job 160993283603). Separate rc16-development workflow remains failing. This is source/test evidence, NOT a printer installation or physical calibration trial.
+
+Owner's private v2 receipt `20261227T060007-f11569b2915c88d6` proves the first **SERVICE_START_REQUESTED -> INSTALL_FAILED before VERIFY_NEW_RUNTIME** and the original-source-restored second **ORIGINAL_SERVICE_RESTART_REQUESTED -> ORIGINAL_RUNTIME_NOT_VERIFIED before ORIGINAL_RUNTIME_CHECK_REQUESTED**. Thus BOTH real v2 `restart_klipper` commands raised BEFORE the post-start addon/cancel/SD-protection verification phase; do not blame addon readiness checks or camera. The exact subtype cannot be recovered from old receipt because v2 reduced it to `InstallerRefused`. Owner's separate `status` after the incident reports **ORIGINAL_RC16_IDLE_READY** with postprint absent; original on-disk SHA restored, no new install performed by source changes.
+
+New read-only diagnostics (requires a single owner command on Pi; NO restart/files/prints/G-code modified):
+
+```bash
+REV=dd55d5ec7aad16085065adbb2bc9511638f02d4c
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_v2_restart_stage_readonly.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_v2_restart_stage_readonly.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_v2_restart_stage_readonly.py \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/20261227T060007-f11569b2915c88d6/phase_receipt.json
+```
+
+This tool restricts private receipt path, examines only fixed benign systemctl properties, read-only sudo `-n -l` policy query and bounded **27 Dec 05:55–06:30 Pi-local** service journal counts. It exposes no raw journal/private config. Journal matches are advisory; root historical command error may remain unprovable. Source-only transaction `_reason` now preserves a strict allowlist for specific future restart timeout/nonzero return error classes without revealing raw output. **Already downloaded v2 contains old bundled backend** and is NOT fixed by PR #51; do not run its install again. Do not manually restart or rollback solely from historical receipt; operator original runtime is ready. User retains responsibility for keeping printer idle during future installation/rollback, no software lock required.
