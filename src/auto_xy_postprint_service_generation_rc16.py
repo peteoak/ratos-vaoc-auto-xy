@@ -44,10 +44,18 @@ def snapshot(service):
     }
 
 
-def baseline(before):
+def baseline(before,allow_stopped=False):
     old=snapshot(before)
-    if not old['active'] or not old['running'] or old['pid']==0:
-        raise GenerationRefused('KLIPPER_RESTART_BASELINE_NOT_RUNNING')
+    if not (old['active'] and old['running'] and old['pid']>0):
+        if not allow_stopped:
+            raise GenerationRefused('KLIPPER_RESTART_BASELINE_NOT_RUNNING')
+        # Recovery ONLY: the first attempted restart may have left
+        # Klipper stopped. An old inactive PID=0 may be accepted as a
+        # baseline when an operator-controlled rollback is already in
+        # progress, but fresh service-start and runtime guards are still
+        # required. Initial installation may NEVER use this exception.
+        if old['active'] or old['pid']!=0:
+            raise GenerationRefused('KLIPPER_RESTART_BASELINE_NOT_RUNNING')
     return old
 
 
