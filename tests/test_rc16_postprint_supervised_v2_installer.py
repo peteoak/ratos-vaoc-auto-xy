@@ -70,7 +70,14 @@ class StandaloneV2Tests(unittest.TestCase):
         for name,source in v2.BUNDLED_SOURCES.items():
             self.assertEqual(v2.git_blob(source.encode('utf8')),
                              v2.BUNDLED_HASHES[name])
-            self.assertEqual(source,(ROOT/'src'/ (name+'.py')).read_text())
+            # The released v2 file embeds an immutable reviewed PR49
+            # snapshot, NOT an automatically-updated copy of current main.
+            # Source-only fixes in later commits must never silently
+            # mutate the previously downloaded, pinned printer installer.
+            self.assertTrue(ast.parse(source,feature_version=(3,9)).body)
+        self.assertEqual(
+            v2.BUNDLED_SOURCE_COMMIT,
+            '31b95e8f6fad69f2932275c8cf7d9d1c03f15eae')
         self.assertEqual(len(self.local),10)
 
     def test_no_maintenance_ack_refuses_without_source_change(self):
