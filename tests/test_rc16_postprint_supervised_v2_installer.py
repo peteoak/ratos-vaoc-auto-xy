@@ -47,6 +47,8 @@ class StandaloneV2Tests(unittest.TestCase):
                 state['auto_xy_postprint_rc16']['cancel_entry_guard_healthy']=False
             return state,info
         self.snapshot=snapshot
+        self.real_snapshot=v2._snapshot
+        self.real_permission=v2._service_permission
         self.patchlist=[
             patch.object(v2,'_snapshot',side_effect=snapshot),
             patch.object(v2,'_fetch_candidate',return_value=self.local),
@@ -176,7 +178,7 @@ class StandaloneV2Tests(unittest.TestCase):
                 raise AssertionError('unknown postprint must not be queried')
             return json.dumps({'result':{'status':self.snapshot()[0]}}).encode()
         with patch.object(v2,'_get',side_effect=get):
-            found,_=v2._snapshot()
+            found,_=self.real_snapshot()
         self.assertIn('auto_xy_ratos_handoff_rc16',found)
         self.assertEqual(len(calls),2)
 
@@ -189,7 +191,7 @@ class StandaloneV2Tests(unittest.TestCase):
             return subprocess.CompletedProcess(args,0)
         with patch.object(v2.shutil,'which',side_effect=lambda n:'/usr/bin/'+n),\
              patch.object(v2.subprocess,'run',side_effect=command):
-            self.assertTrue(v2._service_permission())
+            self.assertTrue(self.real_permission())
         self.assertEqual(len(calls),1)
         self.assertIn('restart',calls[0])
 
