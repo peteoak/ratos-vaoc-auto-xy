@@ -193,6 +193,30 @@ class FullSourceInstallIntegration(unittest.TestCase):
             self.addCleanup(pt.stop)
         v22._RESTART_HISTORY.clear()
 
+    def test_readonly_full_check_without_tty_does_not_prompt(self):
+        # The read-only check never uses interactive sudo.
+        with patch.object(v22,'_interactive_tty_available',
+                          return_value=False),\
+             patch.object(v22,'_service_policy_readonly',return_value=True),\
+             patch.object(v22,'_service_permission',
+                          side_effect=AssertionError('NO_PASSWORD_ON_CHECK')):
+            result=v22._check()
+        self.assertEqual(result['status'],
+                         'READY_FOR_OPERATOR_SUPERVISED_INSTALL')
+        self.assertTrue(result[
+            'interactive_sudo_authorization_required_at_install'])
+        self.assertFalse(self.fi.roots['backups'].exists())
+        self.assertEqual(self.fake.restarts,0)
+
+    def test_denied_interactive_auth_refuses_before_source_backup(self):
+        with patch.object(v22,'_service_permission',return_value=False):
+            with self.assertRaises(v22.InstallationFailure) as caught:
+                v22._install()
+        self.assertEqual(caught.exception.result['phase'],'PRECHECK')
+        self.assertFalse(self.fi.roots['backups'].exists())
+        self.assertEqual(self.fake.restarts,0)
+        self.assertEqual(self.fi.cfg.read_bytes(),self.fi.original_cfg)
+
     def test_reconciled_nonzero_installs_only_when_full_loaded_guards_pass(self):
         self.fake.exit_codes={1:1}
         result=v22._install()
