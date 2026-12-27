@@ -535,3 +535,22 @@ Owner tried the new source-pinned v2.1 supervised installer despite check result
 **Stop both FAILED v2 and v2.1 installers; do not perform a third speculative restart cycle.** PR40 older failed installer remains suspended too. Source-only remediation in development: targeted privacy-preserving `scripts/rc16_postprint_v21_exit1_readonly.py` with exact receipt window **2026-12-27 06:42:37–07:12:37 in Pi-local clock**, read-only allowlisted systemctl unit `RefuseManualStart/Stop`, CanStart/Stop, current status, sudo -n -l exact policy NOPASSWD/PASSWD text markers (not whole rule), bounded journal `klipper.service` and sudo identifier category counts only; no raw logs, restart, G-code, files or offsets. `tests/test_rc16_postprint_v21_exit1_readonly.py` tests symlink/hardlink/path refusal, precise time window, journal no-visible does not equal no-errors, and never invoking restart. Detailed record `docs/RC16_POSTPRINT_V21_EXIT1_SITE_EVIDENCE.md`.
 
 Owner responsibility for preventing other print starts in installation window is confirmed; software-exclusive maintenance lock is NOT required. Before any newer supervised install attempt, classify actual sudo/systemd exit1 cause from bounded site evidence and then engineer/test an appropriate correction. No downloaded GitHub changes are installed unless owner explicitly confirms; current printer remains original RC16 only.
+
+## 28 December 2026 — PR #53 MERGED: user v2.1 error precisely exit 1 twice, active original RC16 intact, read-only real-unit policy diagnostics
+
+Owner v2.1 install receipt `20261227T065737-05d67a552ad09c29` resulted in `KLIPPER_RESTART_NONZERO_EXIT_1` on BOTH the candidate and rollback service command, with `service_generation_verified=false`, `reconciled=false`. Original source SHA hashes were verified restored, and owner's independent v2.1 `status` returned `ORIGINAL_RC16_IDLE_READY`, postprint absent. **Stop v2.1, v2, PR40 installers; no manual rollback or service restart needed based on this output alone.** The actual reason for sudo/systemctl exit1 is still unknown: sudo `-n -l` query 0 does not establish NOPASSWD for execution, and later systemd `active/running` does not prove prior restarts.
+
+PR #53 merged at immutable commit `89fea23d5e4e73db422778b141ce1e2bd6a9187c`. The reviewed branch head `08a227a9f92f38dfcb7593f6279539302f590a75` passed **892 tests run, 5 skipped, zero failures** in RC15 offline review run 52106365472 job 161118966373; separate RC16 development workflow still fails. Adds **read-only** `scripts/rc16_postprint_v21_exit1_readonly.py` (Git source blob `aaa776c7c47bb2129b16ad50dea69e841da123d1`), exact private receipt folder bounded timestamp 2026-12-27 06:42:37–07:12:37 in Pi-local clock, allowlisted current `systemctl show klipper.service` including RefuseManualStart/Stop, CanStart/Stop and NeedDaemonReload, exact `sudo -n -l` POLICY markers NOPASSWD/PASSWD (without showing rules), and only coarse event counts from `journalctl -u klipper.service` and `journalctl -t sudo`; no raw log, offsets, PID, password or printer.cfg data. Does not execute sudo systemctl restart, cannot write/modify sources, send G-code or perform motion. New synthetic tests verify privacy and actual command allowlisting.
+
+**Next ONE owner action (read-only only, DO NOT retry installer):**
+
+```bash
+REV=89fea23d5e4e73db422778b141ce1e2bd6a9187c
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_v21_exit1_readonly.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_v21_exit1_readonly.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_v21_exit1_readonly.py \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/20261227T065737-05d67a552ad09c29/phase_receipt.json
+```
+
+If sudo listing lacks NOPASSWD, identify allowed restart command / noninteractive auth policy before another install; if `RefuseManualStop=yes` or CanStop=no, investigate service unit design. Otherwise consult historical sudo/unit category counts or arrange one separately supervised safe service-command error capture only if indispensable. Do not guess which mechanism is at fault. User retains sole responsibility for no new prints in future maintenance window; no exclusive automated maintenance guard. Postprint remains UNINSTALLED and physically UNTESTED.
