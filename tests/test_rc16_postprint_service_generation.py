@@ -57,6 +57,18 @@ class RestartGenerationTest(unittest.TestCase):
             with self.subTest(props=props):
                 self.assertFalse(g.new_generation(old,props))
 
+    def test_stopped_old_service_can_only_be_baseline_in_recovery(self):
+        stopped=unit(pid=0,inv='',active='inactive',sub='dead')
+        with self.assertRaises(g.GenerationRefused):
+            g.baseline(stopped)
+        original=g.baseline(stopped,allow_stopped=True)
+        self.assertTrue(g.new_generation(original,unit(300,SECOND)))
+        self.assertTrue(g.stable_new_generation(
+            original,unit(300,SECOND),unit(300,SECOND)))
+        with self.assertRaises(g.GenerationRefused):
+            g.baseline(unit(pid=400,inv=FIRST,active='failed',
+                            sub='failed'),allow_stopped=True)
+
     def test_missing_mainpid_or_unknown_base_refuses(self):
         with self.assertRaises(g.GenerationRefused):
             g.baseline({'ActiveState':'active'})
