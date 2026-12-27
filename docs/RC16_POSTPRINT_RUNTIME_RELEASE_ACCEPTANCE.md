@@ -18,7 +18,7 @@ On failed installation, PR47 independently proves original source SHA256 restora
 
 An original print could start while a release installer was busy making its private file backup. A single idle check at the beginning is NOT sufficient. If the old transaction checked idle inside the source-apply callback and saw a newly printing machine, its generic recovery branch could erroneously attempt a Klipper restart while that print was active. The pure PR45 runner therefore now supports a **second read-only `before_apply` gate after the complete private backup, but before ANY source write**. A failed preapply gate persists `PREAPPLY_REFUSED` with `source_state=UNMODIFIED_BY_THIS_TRANSACTION` and performs **zero** source writes and **zero** restart/rollback service actions. A false or unavailable non-interactive service restart permission check also blocks before backup.
 
-**This second snapshot still does not solve the race between the final status read and first source write.** A future live installer MUST establish an exclusive, demonstrable maintenance/print-start exclusion boundary before any source mutation, and retain it through restart and runtime validation. Until that exists and is independently tested, this candidate is expressly NOT INSTALLABLE on the printer. It must never be distributed as the new live beta installer or described as physical validation.
+**27 December 2026 — operator responsibility clarified.** The owner explicitly accepts responsibility for keeping the printer idle and not starting any new print throughout the installation/restart/rollback window. An automated exclusive print-start/maintenance lock is **NOT** a release requirement. The installer must state this responsibility prominently and obtain explicit one-install acknowledgment, while preserving read-only original-source/idle/SD/VAOC/guard checks at preflight and immediately before writes; if it observes a busy or unsafe state, it must refuse without restarting Klipper or changing files. These checks cannot prevent another operator or external client from starting a print, and must not be described as exclusive protection. The source-only candidate is still **NOT INSTALLABLE** until its new source-pinned service adapter, restart and rollback verification are finished. This permission does NOT remove the existing AutoXY protected-print fail-closed safeguards.
 
 ## Offline acceptance evidence
 
@@ -28,7 +28,7 @@ Existing safeguards remain: original printer motors disable at print end; fresh 
 
 ## Next release gates
 
-1. Develop and test exclusive print-start maintenance protection for the entire source replacement/restart window without unprotected SD/M24/resume paths.
+1. Require explicit operator acknowledgment that no print will be started throughout the installation/rollback window; preserve before-write busy-state refusal and native SD/M24/resume protections. No automatic exclusive maintenance lock required.
 2. Construct NEW versioned standalone CLI from pinned sources, with read-only check, complete phase receipts, bounded restart/verification, and exact receipt rollback. Keep suspended PR40 CLI unchanged on the printer.
 3. Re-run complete offline CI and a faithful Klipper RatOS startup/command ownership test, then provide pinned download, installation, physical supervised trial and rollback commands.
 4. Owner physically validates post-print camera path and printed nozzle alignment result; offline tests are not hardware qualification.
