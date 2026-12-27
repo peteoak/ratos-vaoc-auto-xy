@@ -203,6 +203,37 @@ class StandaloneV2Tests(unittest.TestCase):
         self.assertIn('auto_xy_ratos_handoff_rc16',found)
         self.assertEqual(len(calls),2)
 
+    def test_unknown_moonraker_requires_extra_manual_recovery_ack(self):
+        installed=v2._install()
+        with patch.object(v2,'_snapshot',side_effect=OSError('not reachable')):
+            with self.assertRaisesRegex(v2.InstallerRefused,
+                                       'PRINTER_RUNTIME_UNAVAILABLE_OFFLINE_ACK_REQUIRED'):
+                v2._rollback(installed['receipt'],False)
+        self.assertEqual(self.startups,1)
+        self.assertTrue(self.fi.cfg.read_bytes().endswith(
+            b'[include auto_xy_postprint_rc16.cfg]\\n'))
+
+    def test_postprint_loaded_snapshot_queries_optional_object(self):
+        v2._install()
+        urls=[]
+        def get(url,*args,**kw):
+            urls.append(url)
+            if '/printer/info' in url:
+                return json.dumps({'result':{'state':'ready'}}).encode()
+            state,info=self.snapshot()
+            if '?auto_xy_postprint_rc16' in url:
+                return json.dumps({'result':{'status':{
+                    'auto_xy_postprint_rc16':state['auto_xy_postprint_rc16']}}}).encode()
+            # Existing base query must not fail on unknown addon.
+            state=dict(state)
+            state.pop('auto_xy_postprint_rc16',None)
+            return json.dumps({'result':{'status':state}}).encode()
+        with patch.object(v2,'_get',side_effect=get):
+            state,info=self.real_snapshot()
+        self.assertEqual(len(urls),3)
+        self.assertEqual(state['auto_xy_postprint_rc16']['ready_phase'],
+                         'HANDLERS_ARMED')
+
     def test_service_probe_never_executes_restart(self):
         import subprocess
         calls=[]
