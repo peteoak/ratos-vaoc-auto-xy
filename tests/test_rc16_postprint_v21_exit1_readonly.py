@@ -107,6 +107,23 @@ class V21ReadOnlyTest(unittest.TestCase):
         self.assertIn('failed_to_start_or_stop',
                       report['klipper_unit_journal']['category_counts_only'])
 
+    def test_sudo_listing_zero_exit_does_not_prove_nopasswd(self):
+        outputs=[
+            (b'(root) /usr/bin/systemctl restart klipper',False),
+            (b'(root) NOPASSWD: /usr/bin/systemctl restart klipper',True),
+        ]
+        for text,flag in outputs:
+            with self.subTest(flag=flag):
+                res=CompletedProcess(['sudo','-n','-l'],0,text,b'')
+                with patch.object(d.shutil,'which',
+                                  side_effect=lambda n:'/usr/bin/'+n),\
+                     patch.object(d.subprocess,'run',return_value=res):
+                    x=d.sudo_policy()
+                self.assertEqual(x['exact_command_policy_return_code'],0)
+                self.assertEqual(x['listing_mentions_nopasswd'],flag)
+                self.assertFalse(x['policy_proves_restart_operational'])
+                self.assertFalse(x['policy_proves_passwordless_restart'])
+
     def test_zero_visible_journal_entries_not_celebrated_as_no_error(self):
         result=CompletedProcess(['journalctl'],0,b'',b'')
         with patch.object(d.shutil,'which',
