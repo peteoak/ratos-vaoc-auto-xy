@@ -148,9 +148,19 @@ def sudo_policy():
     # sudo -n -l checks policy. It never executes the restart command.
     r=run_readonly([sudo,'-n','-l',ctl,'restart','klipper'],
                    seconds=8,max_bytes=2048)
+    # sudo -l can return zero even when a command will still require
+    # interactive authentication. Report only benign NOPASSWD/PASSWD
+    # marker presence, never the sudoers rules or output contents.
+    listing=r.get('text',b'').upper()
+    err=r.get('error',b'').lower()
     return {'policy_check_only':True,
             'exact_command_policy_return_code':r['code'],
+            'listing_mentions_nopasswd':b'NOPASSWD:' in listing,
+            'listing_mentions_passwd':b'PASSWD:' in listing,
+            'policy_query_mentions_password_required':
+                b'password is required' in err,
             'real_restart_was_invoked':False,
+            'policy_proves_passwordless_restart':False,
             'policy_proves_restart_operational':False}
 
 
