@@ -185,15 +185,15 @@ def _service_info():
     return props
 
 
-def _service_baseline():
+def _service_baseline(allow_stopped=False):
     generation=sys.modules['auto_xy_postprint_service_generation_rc16']
     try:
-        return generation.baseline(_service_info())
+        return generation.baseline(_service_info(),allow_stopped=allow_stopped)
     except generation.GenerationRefused:
         raise InstallerRefused('KLIPPER_RESTART_BASELINE_NOT_RUNNING')
 
 
-def _restart():
+def _restart(allow_stopped=False):
     """Request the EXACT previously policy-approved restart command.
 
     A sudo command exit code and a later 'active' service are insufficient
@@ -206,7 +206,7 @@ def _restart():
     observed twice; otherwise fail with a privacy-safe reason code.
     """
     generation=sys.modules['auto_xy_postprint_service_generation_rc16']
-    before=_service_baseline()
+    before=_service_baseline(allow_stopped=allow_stopped)
     sudo,ctl=_service_executable()
     error_code=None
     try:
@@ -340,7 +340,22 @@ def _build_coordinator(raw, snapshot=None, permission=None, restart=None):
 
 
 def _installer_agent(raw):
-    agent=_build_coordinator(raw)
+    def verified_restart_permission():
+        # A no-exception sudo policy query alone does not establish an
+        # observable live service generation. Prove this BEFORE backups.
+        _service_baseline()
+        return _service_permission()
+
+    calls=[0]
+    def transaction_restart():
+        calls[0]+=1
+        # Only the rollback restart may begin with a stopped Klipper;
+        # the initial candidate installation requires existing active
+        # original protection. Full recovered runtime is still required.
+        return _restart(allow_stopped=(calls[0]>1))
+
+    agent=_build_coordinator(raw,permission=verified_restart_permission,
+                             restart=transaction_restart)
     old_backup=agent.file.backup_originals
     def backed_up():
         old_backup()
@@ -497,7 +512,7 @@ def _rollback(receipt,ack_offline):
         'printer_print_authorized':False,
         'postprint_motion_authorized':False})
     try:
-        _restart()
+        _restart(allow_stopped=True)
         _wait_original_runtime()
     except Exception as exc:
         agent.file.durable_receipt('ORIGINAL_RUNTIME_NOT_VERIFIED',{
