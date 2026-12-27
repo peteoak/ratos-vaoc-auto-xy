@@ -44,7 +44,7 @@ python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_supervised_v2.py rollback 
   --receipt /home/pi/AutoXY_Postprint_RC16_Backups/ACTUAL_DIRECTORY/phase_receipt.json
 ```
 
-Rollback loads locally cached candidate payloads verified against immutable Git blob pins, verifies the actual private original backups and every destination SHA before any source write, and restores source modes and contents, then restarts and verifies original active guarded RC16. If Moonraker/Klipper is unavailable or reports shutdown, the owner may separately add `--ack-offline-recovery` ONLY after verifying the printer is physically idle. Offline acknowledgement must never override a known active/paused printer. Rollback never uses the obsolete PR40 installer.
+Rollback loads locally cached candidate payloads verified against immutable Git blob pins, verifies the actual private original backups and every destination SHA before any source write, and restores source modes and contents, then restarts and verifies original active guarded RC16. If Moonraker/Klipper is unavailable or reports shutdown, the owner may separately add `--ack-offline-recovery` ONLY after verifying the printer is physically idle. Offline acknowledgement also permits manually restoring sources from a Klipper instance that reports `ready` but whose **optional addon/guard initialization is broken**, provided read-only status still proves print_stats idle, virtual-SD inactive, native VAOC inactive and handoff not busy. It cannot override a known active/paused printer or VAOC run. Rollback never uses the obsolete PR40 installer.
 
 ## Validation boundary
 
