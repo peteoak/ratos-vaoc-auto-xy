@@ -39,6 +39,38 @@ PAYLOAD=REPLACEMENTS|NEW
 CONFIG='config/printer.cfg'
 SCHEMA='rc16-postprint-v2-source-only'
 
+SAVE_CONFIG_MARKER=b'#*# <---------------------- SAVE_CONFIG ---------------------->'
+
+def with_postprint_include(cfg):
+    """Insert config include BEFORE Klipper's immutable SAVE_CONFIG block.
+
+    A non-#*# line after the autosave header makes Klipper discard the
+    saved PID control and other automatically persisted calibration.
+    Keep that block byte-for-byte unchanged; refuse unexpected format.
+    This pure function has no file, printer or Klipper side effects.
+    """
+    need(isinstance(cfg,bytes) and len(cfg)<=MAX,
+         'INVALID_ORIGINAL_PRINTER_CFG')
+    need(b'[include auto_xy_postprint_rc16.cfg]' not in cfg,
+         'CONFIG_ALREADY_INCLUDES_POSTPRINT')
+    markers=[]
+    offset=0
+    for line in cfg.splitlines(keepends=True):
+        if line.rstrip(b'\r\n')==SAVE_CONFIG_MARKER:
+            markers.append(offset)
+        offset+=len(line)
+    need(len(markers)<=1,'MULTIPLE_SAVE_CONFIG_MARKERS')
+    if not markers:
+        return cfg+INCLUDE
+    pos=markers[0]
+    suffix=cfg[pos:]
+    need(all((not line.strip() or
+              line.startswith(b'#*#'))
+             for line in suffix.splitlines()),
+         'UNRECOGNISED_SAVE_CONFIG_TRAILER')
+    return cfg[:pos]+INCLUDE+suffix
+
+
 
 class Refused(RuntimeError):
     pass
@@ -291,8 +323,7 @@ class SourceTransaction:
                      item['before'] is None,
                      'UNEXPECTED_NEW_FILE_BACKUP_METADATA')
         cfg=originals[CONFIG][0]
-        need(items[CONFIG]['after']==sha(cfg+INCLUDE) and
-             b'[include auto_xy_postprint_rc16.cfg]' not in cfg,
+        need(items[CONFIG]['after']==sha(with_postprint_include(cfg)),
              'PRINTER_CONFIG_BACKUP_CONFLICT')
         self.backup=path.parent
         self.before=originals
@@ -313,8 +344,8 @@ class SourceTransaction:
                 need(sha(b)==item['before'],'BACKUP_HASH_MISMATCH')
 
     def new_bytes(self,alias):
-        return (self.before[CONFIG][0]+INCLUDE if alias==CONFIG
-                else self.payload[alias])
+        return (with_postprint_include(self.before[CONFIG][0])
+                if alias==CONFIG else self.payload[alias])
 
     def preapply(self):
         """Refuse changing original files or surprises AFTER backup."""
