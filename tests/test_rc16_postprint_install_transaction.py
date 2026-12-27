@@ -90,6 +90,62 @@ class FakeTransactionalActions:
             before_apply=before_apply)
 
 
+class InstallerRefused(RuntimeError):
+    """Match the real (separately bundled) CLI error type by exact name."""
+
+
+class RestartPhaseDiagnostics(unittest.TestCase):
+    def test_allowlisted_nonzero_restart_return_code_survives_into_receipt(self):
+        self.assertEqual(
+            tx._reason(InstallerRefused('KLIPPER_RESTART_NONZERO_EXIT_1')),
+            'KLIPPER_RESTART_NONZERO_EXIT_1')
+
+    def test_restart_timeout_produces_distinct_safe_code(self):
+        self.assertEqual(
+            tx._reason(InstallerRefused('KLIPPER_RESTART_TIMEOUT')),
+            'KLIPPER_RESTART_TIMEOUT')
+
+    def test_restart_oserror_produces_distinct_safe_code(self):
+        self.assertEqual(
+            tx._reason(InstallerRefused('KLIPPER_RESTART_OSERROR')),
+            'KLIPPER_RESTART_OSERROR')
+
+    def test_unreviewed_restart_message_never_leaks_secrets(self):
+        secret='PASSWORD_private_camera_url=/home/pi/printer.cfg'
+        self.assertEqual(tx._reason(InstallerRefused(secret)), 'InstallerRefused')
+        self.assertEqual(
+            tx._reason(InstallerRefused('KLIPPER_RESTART_NONZERO_EXIT_1 '+secret)),
+            'InstallerRefused')
+
+    def test_primary_and_original_service_failures_have_independent_receipts(self):
+        f=FakeTransactionalActions()
+        def fail_restart():
+            f.restart_calls+=1
+            if f.restart_calls==1:
+                raise InstallerRefused('KLIPPER_RESTART_NONZERO_EXIT_1')
+            raise InstallerRefused('KLIPPER_RESTART_TIMEOUT')
+        with self.assertRaises(tx.TransactionRefused) as caught:
+            tx.orchestrate(
+                prove_idle_and_restart_capability=f.precheck,
+                backup_originals=f.backup,
+                apply_new_sources=f.apply,
+                restart_klipper=fail_restart,
+                verify_new_runtime=f.verify_new,
+                restore_sources=f.restore,
+                verify_original_sources=f.verify_originals,
+                verify_original_runtime=f.verify_original_runtime,
+                durable_receipt=f.journal)
+        self.assertEqual(caught.exception.result['phase'],
+                         'ORIGINAL_RUNTIME_NOT_VERIFIED')
+        self.assertEqual(caught.exception.result['reason_code'],
+                         'KLIPPER_RESTART_TIMEOUT')
+        source_failures=[r for r in f.states if r['phase']=='INSTALL_FAILED']
+        self.assertEqual(source_failures[0]['reason_code'],
+                         'KLIPPER_RESTART_NONZERO_EXIT_1')
+        self.assertIn('ORIGINAL_SOURCES_RESTORED',
+                      [r['phase'] for r in f.states])
+
+
 class TransactionAcceptance(unittest.TestCase):
     def test_python39_grammar(self):
         self.assertTrue(ast.parse(SOURCE.read_text(),feature_version=(3,9)).body)

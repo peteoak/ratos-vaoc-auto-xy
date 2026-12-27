@@ -25,6 +25,14 @@ PHASES={
     'ORIGINAL_RUNTIME_VERIFIED', 'ORIGINAL_RUNTIME_NOT_VERIFIED',
 }
 _SAFE_REASON=re.compile(r'[^A-Za-z0-9_ ]+')
+# Only fixed, code-owned restart failure reasons are permitted in private
+# receipts. Exception text from any other source may include credentials,
+# G-code, private path names or camera setup and is NEVER persisted.
+_SAFE_RESTART_REASON=re.compile(
+    r'^KLIPPER_RESTART_(?:'
+    r'NONZERO_EXIT_[0-9]{1,3}|'
+    r'TIMEOUT|OSERROR|COMMAND_MISSING|SUBPROCESS_FAILURE'
+    r')$')
 
 
 class TransactionRefused(RuntimeError):
@@ -34,8 +42,16 @@ class TransactionRefused(RuntimeError):
 
 
 def _reason(exc):
-    # Never include exception text, local paths, camera credentials,
-    # printer.cfg content, private logs or user data in a receipt.
+    # Preserve only our explicit, allowlisted restart-failure code. This
+    # distinguishes a timed-out systemctl, a nonzero exit and a missing
+    # executable without leaking sudo output or any user data. The old
+    # release logged only "InstallerRefused" for both restart attempts.
+    if type(exc).__name__=='InstallerRefused':
+        proposed=str(exc)
+        if _SAFE_RESTART_REASON.fullmatch(proposed):
+            return proposed
+    # Never include arbitrary exception text, source paths, credentials,
+    # private logs, printer.cfg content or camera data.
     return _SAFE_REASON.sub('_',type(exc).__name__)[:70]
 
 
