@@ -32,7 +32,7 @@ _SAFE_RESTART_REASON=re.compile(
     r'^KLIPPER_RESTART_(?:'
     r'NONZERO_EXIT_[0-9]{1,3}|'
     r'TIMEOUT|OSERROR|COMMAND_MISSING|SUBPROCESS_FAILURE'
-    r')
+    r')$')
 
 
 class TransactionRefused(RuntimeError):
