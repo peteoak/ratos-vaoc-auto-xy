@@ -37,14 +37,6 @@ PROTECTED_COMMANDS = (
     b'AUTOXY_PRINT_CHECK', b'AUTOXY_PRINT_FINISH',
 )
 OTHER_END = re.compile(rb'^\s*END_PRINT(?:\s|$)', re.I)
-# RatOS and Orca may append a single M73 progress update after END_PRINT.
-# Accept ONLY bounded progress P0..100 with optional remaining time,
-# and move it before the postprint completion wrapper. Any other
-# executable trailing code remains a fail-closed refusal.
-FINAL_M73 = re.compile(
-    rb'^\s*M73\s+P(?:100|[1-9]?\d)'
-    rb'(?:\s+R(?:0|[1-9]\d{0,5}))?'
-    rb'\s*(?:;[^\r\n]*)?$', re.I)
 UNTRUSTED = re.compile(rb'^\s*(?:AUTOXY_POSTPRINT_\w+|CANCEL_PRINT|'
                        rb'SDCARD_RESET_FILE|FIRMWARE_RESTART|RESTART)(?:\s|$)', re.I)
 NONCE = re.compile(r'^[a-f0-9]{64}$')
@@ -58,8 +50,6 @@ def _inventory(path):
     protected_commands={name:[] for name in PROTECTED_COMMANDS}
     valid_ends=[]
     code_end_index=None
-    final_m73_index=None
-    final_m73_line=None
     count=0
     total=0
     with open_reader(path) as stream:
@@ -87,11 +77,6 @@ def _inventory(path):
                 raise Refuse('Invalid or parameterized END_PRINT command')
             if TRAILER.fullmatch(plain):
                 valid_ends.append(count)
-            if valid_ends and count>valid_ends[0] and not HEADER_LINE.fullmatch(plain):
-                if final_m73_index is not None or not FINAL_M73.fullmatch(plain):
-                    raise Refuse('Unexpected executable G-code after END_PRINT')
-                final_m73_index=count
-                final_m73_line=line
             if not HEADER_LINE.fullmatch(plain):
                 code_end_index=count
             before_hash.update(line)
@@ -103,13 +88,12 @@ def _inventory(path):
             [protected_commands[name][0] for name in PROTECTED_COMMANDS] !=
             sorted(protected_commands[name][0] for name in PROTECTED_COMMANDS)):
         raise Refuse('Postprint requires exactly six ordered protected RC16 start gate commands')
-    if (len(valid_ends)!=1 or code_end_index not in
-            (valid_ends[0],final_m73_index)):
-        raise Refuse('Expected END_PRINT followed only by one optional progress M73')
-    return before_hash.hexdigest(), before, valid_ends[0], final_m73_index, final_m73_line
+    if len(valid_ends)!=1 or code_end_index != valid_ends[0]:
+        raise Refuse('Expected exactly one final END_PRINT command after all other G-code')
+    return before_hash.hexdigest(), before, valid_ends[0]
 
 
-def _rewrite(path, before, end_line, nonce, progress_index, progress_line):
+def _rewrite(path, before, end_line, nonce):
     new_line=COMMAND+b' TOKEN='+nonce.encode('ascii')
     partial=path.with_name('.'+path.name+'.postprint-'+secrets.token_hex(8))
     digest=hashlib.sha256()
@@ -128,21 +112,6 @@ def _rewrite(path, before, end_line, nonce, progress_index, progress_line):
                             raise Refuse('Terminal END_PRINT changed during scan')
                         nl=b'\r\n' if line.endswith(b'\r\n') else b'\n'
                         line=new_line+nl
-                    if num==end_line and progress_index is not None:
-                        if (progress_line is None or
-                                not FINAL_M73.fullmatch(
-                                    progress_line.rstrip(b'\r\n'))):
-                            raise Refuse('Invalid deferred terminal progress report')
-                        progress=progress_line
-                        if not progress.endswith((b'\r',b'\n')):
-                            progress+=b'\n'
-                        digest.update(progress)
-                        output.write(progress)
-                    if num==progress_index:
-                        if (progress_line is None or line!=progress_line or
-                                not FINAL_M73.fullmatch(line.rstrip(b'\r\n'))):
-                            raise Refuse('Terminal progress changed during rewrite')
-                        continue
                     digest.update(line)
                     output.write(line)
                 output.flush()
@@ -194,9 +163,9 @@ def seal_postprint_terminal(root, stage_name, *, owner_armed):
     if owner_armed is not True:
         raise Refuse('Postprint requires owner one-use opt-in before processing')
     path=safe_path(root,stage_name,generated=True)
-    original_sha,before,end_line,progress_index,progress_line=_inventory(path)
+    original_sha,before,end_line=_inventory(path)
     nonce=secrets.token_hex(32)
-    output_sha=_rewrite(path,before,end_line,nonce,progress_index,progress_line)
+    output_sha=_rewrite(path,before,end_line,nonce)
     fingerprint=_check_final(path,nonce,output_sha)
     return {
         'status':'SEALED_NOT_AUTHORIZED',
