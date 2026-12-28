@@ -637,3 +637,35 @@ Development branch `dev/rc16-postprint-m73-terminal-compat-20261228`: created **
 New **single-module** `scripts/rc16_postprint_m73_worker_hotfix.py` targets ONLY `/home/pi/auto_xy/workers/rc16_postprint_terminal_lab.py` with exact installed OLD Git blob `1f0b36319d5dea4695f4b1789f481b1363bee6a8` and reviewed new M73 source blob `383f8c897e12dfc9ed5645007bfe99bd64293913` fetched from IMMUTABLE GitHub code revision `128deaaca7421edcd99a20129a19d34ba66fcf82`. It requires original active protected handoff, idle Moonraker print/virtual-SD/native VAOC, healthy addon/cancel guard, postprint NEXT OFF, and no saved AutoXY faults. Owner keeps printer idle and prevents any new start while changing the module. It creates private 0700 backing source+receipt and atomically patches the worker and offers hash-verified targeted rollback if needed. **NO Klipper restart**, because the low-priority worker executes in a fresh subprocess for each print; no firmware/config/offset/camera changes. New `tests/test_rc16_postprint_m73_worker_hotfix.py` uses actual immutable pinned old/new source bytes and mocked status in disposable tempdir; tests source-mode retention, rollback, interrupted-receipt restore, fault/refusal, no owner edits overwritten. Await final full CI/merge before offering user any patch commands. This patch has not been installed on the Pi and first end-to-end printer/physical postprint test remains unperformed.
 
 Preserve source manifest provenance and `docs/RC16_POSTPRINT_M73_TERMINAL_FIX.md`. Separate rc16-development workflow has been failing historically and must not be claimed green. No physical camera/nozzle movement tested or authorized by this work.
+
+## 28 December 2026 — PR #57 MERGED, source-pinned limited postprint M73 file-worker fix
+
+Owner's THIRD read-only G-code structural check of three freshest generated attempts proves **exactly ONE `M73` executable command follows `END_PRINT` in EACH file**. Previous protected stages contain six valid start gates; newest stage contains RatOS IDEX header, metadata and valid START_PRINT but never reached protection. A strict postprint terminal sealer rejects any executable after END_PRINT; this is concrete failure condition. An additional new REAL subprocess CLI test exposed a **separate circular import**: v2.3's `rc16_prepare_worker.py` is launched as `__main__` but `rc16_postprint_terminal_lab.py` immediately imports it again by module name before full initialization. New versioned sealer avoids that recursion with a deferred trusted binding to fully initialized `__main__` worker I/O primitives. This is a potentially earlier root cause of the generic worker rejection; do not claim only M73 caused it.
+
+PR #57 merged at immutable Git SHA `ee431c072f6ad833740f188f65edd613b40152c3`; reviewed branch head `ca4cc65c5a6d4341190aa8142eca79fd29874eb8` passed **966 automated tests executed, 5 skipped, zero failures** (RC15 offline review 52275754016, job 161663464739). Separate rc16-development.yml workflow continues failing and is NOT green. Real printer still has v2.3 installed, original protected gate and postprint addon loaded (owner status), but NO physical print, camera postprint measurement or motion yet tested after this fix.
+
+`src/tools/rc16_postprint_terminal_m73_rc16.py` new source Git blob `bff64e494cf4380bb482f1fe8178986775a12289`; original old pinned lab blob `1f0b36319d5dea4695f4b1789f481b1363bee6a8` retained unchanged in GitHub. M73-compatible sealer only accepts ONE bounded `M73 P0..100` optional nonnegative limited R value and comment after terminal END_PRINT. It moves harmless progress BEFORE the per-print nonce wrapper, preserves original file untouched, validates worker I/O and protected gate/SD nonce/fingerprint, and rejects arbitrary other tail commands, motion, extra END_PRINT or cancellation. The worker executes fresh low-priority Python subprocess on each print.
+
+Release uses SOURCE-PINNED single-module `scripts/rc16_postprint_m73_worker_hotfix.py`, targets only on-Pi `/home/pi/auto_xy/workers/rc16_postprint_terminal_lab.py`, verifies exact old/new Git blobs, original protected runtime ready/idle, postprint NEXT OFF and clearance ack false, native VAOC inactive and saved faults absent, private original backups/receipt and hash-controlled atomic overwrite, manual rollback to exact original. It does NOT restart Klipper, change gate/controller or printer.cfg, saved offsets, camera or trigger nozzle movement. The owner is responsible for ensuring NO new prints start during this upgrade/rollback. New `tests/test_rc16_postprint_m73_worker_external.py` proves real subprocess worker CLI success with M73 and refuse late motion, while `tests/test_rc16_postprint_m73_worker_hotfix.py` tests source-only patch, idle/read-only status guards, interrupt-aware source restore and unknown owner edit refusal.
+
+**First operator step:** disarm still-armed one-shot via Mainsail `AUTO_XY_POSTPRINT_NEXT_OFF`; confirm `AUTO_XY_POSTPRINT_STATUS` next=False. Then download the immutable script to `/home/pi/AutoXY_Diagnostics/` and do READ-ONLY `check`. Owner should not launch a new print or bypass protected AutoXY until patched worker checked and installed. After v2.3 runtime idle, owner can run exact single-module `install --ack-idle-maintenance-window`, and separately `check` expecting `M73_WORKER_PATCH_ALREADY_PRESENT`. Save private receipt for rollback. Only then re-arm one selected low-profile safe two-tool print and physically supervise camera/clearance. If M73 uses unreviewed formatting or another worker stage fails, fail-closed and report instead of weakening guards.
+
+Command pinned to reviewed PR57 commit:
+
+```bash
+REV=ee431c072f6ad833740f188f65edd613b40152c3
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_m73_worker_hotfix.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_m73_worker_hotfix.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_m73_worker_hotfix.py check
+```
+
+Only if preflight `READY_FOR_M73_WORKER_PATCH`, and no new print starts, apply:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_m73_worker_hotfix.py install --ack-idle-maintenance-window
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_m73_worker_hotfix.py check
+```
+
+Expected post-install `M73_WORKER_PATCH_ALREADY_PRESENT`. Manual rollback if necessary with exact receipt: `python3 -B .../rc16_postprint_m73_worker_hotfix.py rollback --ack-idle-maintenance-window --receipt /home/pi/AutoXY_Postprint_RC16_Backups/m73-worker-ACTUAL/receipt.json`. No restart required because only separate subprocess worker module changed.
