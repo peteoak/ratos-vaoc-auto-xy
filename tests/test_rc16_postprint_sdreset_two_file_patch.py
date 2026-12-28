@@ -220,6 +220,45 @@ class RuntimeAndSudoAcceptance(unittest.TestCase):
         self.assertEqual(called[0][0],['/usr/bin/sudo','-v'])
         self.assertIsNone(called[0][1]['stdin'])
 
+    def test_actual_service_restart_uses_owner_interactive_command_and_fresh_service(self):
+        sequence=[
+            {'MainPID':'101','InvocationID':'b'*32,
+             'ActiveState':'active','SubState':'running'},
+            {'MainPID':'101','InvocationID':'b'*32,
+             'ActiveState':'active','SubState':'running'}]
+        commands=[]
+        def exec_command(args,**kwargs):
+            commands.append((args,kwargs))
+            return CompletedProcess(args,0,b'',b'')
+        with patch.object(m.shutil,'which',
+                          side_effect=lambda x:'/usr/bin/'+x),\
+             patch.object(m.subprocess,'run',side_effect=exec_command),\
+             patch.object(m,'_systemd_props',side_effect=sequence),\
+             patch.object(m,'runtime',return_value={'status':'VERIFIED'}),\
+             patch.object(m.time,'sleep',return_value=None):
+            result=m._restart({'MainPID':'100','InvocationID':'a'*32})
+        self.assertEqual(result['status'],'VERIFIED')
+        self.assertEqual(commands[0][0],
+            ['/usr/bin/sudo','/usr/bin/systemctl','restart','klipper'])
+        self.assertNotIn('-n',commands[0][0])
+        self.assertIsNone(commands[0][1]['stdin'])
+        self.assertIsNone(commands[0][1]['stdout'])
+        self.assertIsNone(commands[0][1]['stderr'])
+
+    def test_zero_exit_without_new_generation_fails_closed(self):
+        old={'MainPID':'100','InvocationID':'a'*32,
+             'ActiveState':'active','SubState':'running'}
+        with patch.object(m.shutil,'which',
+                          side_effect=lambda x:'/usr/bin/'+x),\
+             patch.object(m.subprocess,'run',
+                          return_value=CompletedProcess(['restart'],0,b'',b'')),\
+             patch.object(m,'_systemd_props',return_value=old),\
+             patch.object(m,'STARTUP_TIMEOUT',0.001),\
+             patch.object(m.time,'sleep',return_value=None):
+            with self.assertRaisesRegex(
+                    m.Refuse,'NEW_KLIPPER_SERVICE_GENERATION_NOT_VERIFIED'):
+                m._restart(old)
+
     def test_missing_tty_refuses_without_sudo(self):
         with patch.object(m.os,'isatty',return_value=False),\
              patch.object(m.subprocess,'run',
