@@ -61,11 +61,6 @@ class AutoXYPostprintRC16:
         self._handoff=None
         self.gate=None
         self._prepared=None
-        # A native virtual-SD file open emits reset_file BEFORE printing.
-        # The handoff explicitly opens a tightly scoped one-use exception
-        # for that reset; real cancel/unload/reset events still invalidate.
-        self._expected_sd_open=None
-        self._expected_sd_open_reset_seen=False
         self._end_active=False
         self._start_epoch=None
         self._start_motor_signature=None
@@ -106,8 +101,6 @@ class AutoXYPostprintRC16:
                 'last_result':None if self._last_result is None else self._last_result.get('status')}
 
     def _clear(self, reason, preserve_origin=False):
-        self._expected_sd_open=None
-        self._expected_sd_open_reset_seen=False
         self.session.abandon(reason)
         if not preserve_origin:
             self.origin.invalidate(reason)
@@ -120,22 +113,6 @@ class AutoXYPostprintRC16:
             self._start_motor_signature=None
 
     def _invalidate_on_event(self,event):
-        # A real Klipper SDCARD_PRINT_FILE opens a newly selected file by
-        # calling reset_file. The protected RC16 coordinator has already
-        # accepted the exact sealed terminal token BEFORE native open.
-        # Do not discard that token for the ONE reset from this specific
-        # guarded open. Another reset (including manual/cancel/reset after
-        # the file has opened) must still invalidate its trusted origin.
-        if event=='virtual_sdcard:reset_file' and self._expected_sd_open:
-            prep=self._prepared
-            handoff=self._handoff
-            if (prep is not None and
-                    prep['filename']==self._expected_sd_open and
-                    not self._expected_sd_open_reset_seen and
-                    handoff is not None and handoff.busy and
-                    self._hook_installed):
-                self._expected_sd_open_reset_seen=True
-                return
         # When canceled, source validity is gone. During a physical motor-
         # off/rehome, only diagnostic authorization is invalidated; the
         # existing file's sealed END_PRINT must remain callable for cleanup.
@@ -328,25 +305,7 @@ class AutoXYPostprintRC16:
             'fingerprint':list(fingerprint),'original':original,
         }
 
-    def begin_native_sd_open(self,filename):
-        # Called ONLY by the trusted RC16 coordinator immediately around
-        # its one-use native virtual-SD open. Not exposed as G-code.
-        require(self._prepared is not None and
-                self._prepared['filename']==filename and
-                self._expected_sd_open is None and
-                self._handoff is not None and self._handoff.busy and
-                self._hook_installed,
-                'Unsafe postprint SD-open reset exception requested')
-        self._expected_sd_open=filename
-        self._expected_sd_open_reset_seen=False
-
-    def end_native_sd_open(self):
-        # Never leave a reset exemption active once native SD returns.
-        self._expected_sd_open=None
-        self._expected_sd_open_reset_seen=False
-
     def discard_unselected_print(self,why):
-        self.end_native_sd_open()
         self.session.off()
         self._clear(why)
         self._last_result={'status':'NOT_RUN','reason':why}
