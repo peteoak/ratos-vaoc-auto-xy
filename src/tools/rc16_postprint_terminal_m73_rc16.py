@@ -22,10 +22,47 @@ import re
 import secrets
 import stat
 
-from rc16_prepare_worker import (
-    Refuse, safe_path, open_reader, lines, identity, MARKER, HEADER, HEADER_ANY,
-    GENERATED_FILE, MAX_LINE,
-)
+# CRITICAL: The installed worker runs as "__main__" and imports this sealer
+# before it has finished defining safe_path/Refuse. Importing
+# rc16_prepare_worker here causes a second import of the same worker by name
+# and a circular import. Bind to the FULLY-INITIALIZED __main__ worker ONLY
+# when a postprint action is actually invoked, never at module import time.
+import sys
+
+Refuse = ValueError  # stable superclass caught by worker's ValueError handler
+MARKER = b'; AutoXY v0.5 protected pre-Beacon two-phase start'
+HEADER = re.compile(
+    rb'^; processed by RatOS\.PostProcessor 1\.0\.0 .*\bidex\s*$', re.I)
+HEADER_ANY = re.compile(rb'^; processed by RatOS\.PostProcessor\b',re.I)
+safe_path = None
+open_reader = None
+lines = None
+identity = None
+
+def _bind_worker_io():
+    global safe_path, open_reader, lines, identity
+    if all(callable(x) for x in (safe_path,open_reader,lines,identity)):
+        return
+    main=sys.modules.get('__main__')
+    if (main is not None and
+            str(getattr(main,'__file__','')).endswith('rc16_prepare_worker.py')
+            and all(callable(getattr(main,x,None)) for x in
+                    ('safe_path','open_reader','lines','identity'))
+            and getattr(main,'MARKER',None)==MARKER
+            and getattr(main,'HEADER',None) is not None
+            and main.HEADER.pattern==HEADER.pattern):
+        mod=main
+    else:
+        # Direct offline test import only; the live worker always binds
+        # the established safe I/O primitives from its own __main__ module.
+        import rc16_prepare_worker as mod
+    if (mod.MARKER!=MARKER or mod.HEADER.pattern!=HEADER.pattern or
+            mod.HEADER_ANY.pattern!=HEADER_ANY.pattern):
+        raise Refuse('Postprint worker protocol version mismatch')
+    safe_path=mod.safe_path
+    open_reader=mod.open_reader
+    lines=mod.lines
+    identity=mod.identity
 
 COMMAND = b'AUTOXY_POSTPRINT_SUCCESS_END'
 TRAILER = re.compile(
@@ -193,6 +230,7 @@ def seal_postprint_terminal(root, stage_name, *, owner_armed):
     """
     if owner_armed is not True:
         raise Refuse('Postprint requires owner one-use opt-in before processing')
+    _bind_worker_io()
     path=safe_path(root,stage_name,generated=True)
     original_sha,before,end_line,progress_index,progress_line=_inventory(path)
     nonce=secrets.token_hex(32)
@@ -214,6 +252,7 @@ def seal_postprint_terminal(root, stage_name, *, owner_armed):
 
 def inspect_sealed_terminal(root, stage_name, *, nonce, expected_sha):
     """Read-only follow-up proof for coordinator before virtual SD accepts it."""
+    _bind_worker_io()
     if not isinstance(nonce,str) or not NONCE.fullmatch(nonce):
         raise Refuse('Invalid one-use postprint terminal nonce')
     if not isinstance(expected_sha,str) or not NONCE.fullmatch(expected_sha):
