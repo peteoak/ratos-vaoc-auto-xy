@@ -41,6 +41,7 @@ class TransactionalM73PatchTests(unittest.TestCase):
         patcher.BACKUP_ROOT=self.backup
         self.addCleanup(setattr,patcher,'TARGET',self.prev_target)
         self.addCleanup(setattr,patcher,'BACKUP_ROOT',self.prev_backup)
+        self.real_status=patcher.status
         self.status_patch=patch.object(
             patcher,'status',return_value={
                 'status':'IDLE_POSTPRINT_DISARMED_GUARDS_VERIFIED'})
@@ -148,7 +149,7 @@ class TransactionalM73PatchTests(unittest.TestCase):
                         runtime['auto_xy_postprint_rc16']}}}
             return {'result':{'status':runtime}}
         with patch.object(patcher,'get_json',side_effect=fake_get):
-            result=patcher.status()
+            result=self.real_status()
         self.assertEqual(result['status'],
                          'IDLE_POSTPRINT_DISARMED_GUARDS_VERIFIED')
         self.assertFalse(result['print_authorized'])
@@ -156,7 +157,7 @@ class TransactionalM73PatchTests(unittest.TestCase):
         with patch.object(patcher,'get_json',side_effect=fake_get):
             with self.assertRaisesRegex(
                     patcher.Refused,'POSTPRINT_NOT_DISARMED_OR_GUARDED'):
-                patcher.status()
+                self.real_status()
 
     def test_live_status_known_print_and_vaoc_active_refuse(self):
         import test_rc16_postprint_runtime_release_gate as fixture
@@ -172,11 +173,11 @@ class TransactionalM73PatchTests(unittest.TestCase):
         with patch.object(patcher,'get_json',side_effect=fake_get):
             runtime['print_stats']['state']='printing'
             with self.assertRaisesRegex(patcher.Refused,'PRINT_JOB_ACTIVE'):
-                patcher.status()
+                self.real_status()
             runtime['print_stats']['state']='complete'
             runtime['gcode_macro _VAOC']['is_started']=True
             with self.assertRaisesRegex(patcher.Refused,'NATIVE_VAOC_ACTIVE'):
-                patcher.status()
+                self.real_status()
     def test_source_and_receipt_preserve_no_offset_changes(self):
         owner=self.workers/'saved_variables.cfg'
         owner.write_bytes(b'PRIVATE_ORIGINAL_CALIBRATION=preserved')
