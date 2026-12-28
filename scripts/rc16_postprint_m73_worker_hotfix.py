@@ -22,6 +22,7 @@ from pathlib import Path
 import secrets
 import stat
 from urllib.request import urlopen
+from urllib.parse import quote
 
 OLD_BLOB='1f0b36319d5dea4695f4b1789f481b1363bee6a8'
 NEW_BLOB='383f8c897e12dfc9ed5645007bfe99bd64293913'
@@ -56,7 +57,6 @@ def read_file(path):
     fd=os.open(str(path),os.O_RDONLY|getattr(os,'O_NOFOLLOW',0))
     with os.fdopen(fd,'rb') as f:
         data=f.read(MAX+1)
-        after=os.fstat(f.fileno()) if not f.closed else None
     need(len(data)<=MAX and len(data)>0,'INVALID_SOURCE_SIZE')
     return data,stat.S_IMODE(before.st_mode)
 
@@ -77,20 +77,29 @@ def status():
     info=get_json(MOONRAKER+'/printer/info')['result']
     need(info.get('state')=='ready','KLIPPER_NOT_READY')
     names=('configfile','print_stats','virtual_sdcard',
-           'gcode_macro _VAOC','auto_xy_ratos_handoff_rc16')
-    query='&'.join(__import__('urllib.parse',fromlist=['quote']).quote(
-        x,safe='') for x in names)
+           'gcode_macro _VAOC','auto_xy_ratos_handoff_rc16',
+           'save_variables')
+    query='&'.join(quote(x,safe='') for x in names)
     obj=get_json(MOONRAKER+'/printer/objects/query?'+query)['result']['status']
     cfg=obj.get('configfile',{}).get('config',{})
     need(isinstance(cfg,dict) and
          'auto_xy_gate' in cfg and
          'auto_xy_ratos_handoff_rc16' in cfg and
+         'gcode_macro END_PRINT' in cfg and
+         'gcode_macro AUTO_XY_POSTPRINT_NEXT_ON' in cfg and
+         'gcode_macro AUTO_XY_POSTPRINT_NEXT_OFF' in cfg and
+         'gcode_macro AUTO_XY_POSTPRINT_STATUS' in cfg and
          'auto_xy_postprint_rc16' in cfg,
          'PROTECTED_CONFIG_EXTENSION_NOT_LOADED')
     print_stats=obj.get('print_stats',{})
     sd=obj.get('virtual_sdcard',{})
     vaoc=obj.get('gcode_macro _VAOC',{})
     handoff=obj.get('auto_xy_ratos_handoff_rc16',{})
+    stored=obj.get('save_variables',{}).get('variables')
+    need(isinstance(stored,dict),'SAVED_VARIABLES_STATUS_UNKNOWN')
+    for marker in ('auto_xy_v2_fault','auto_xy_v2_in_progress'):
+        need(stored.get(marker) in (None,False,0,'0'),
+             'UNRESOLVED_SAVED_AUTOXY_FAULT_OR_PROGRESS')
     need(print_stats.get('state') in
          ('standby','complete','cancelled','error'),
          'PRINT_JOB_ACTIVE_OR_UNKNOWN')
@@ -221,7 +230,7 @@ def restore(receipt):
     need(record.get('schema')=='rc16-m73-worker-hotfix-v1' and
          record.get('old_blob')==OLD_BLOB and
          record.get('new_blob')==NEW_BLOB and
-         record.get('phase')=='WORKER_PATCHED',
+         record.get('phase') in ('WORKER_PATCHED','BACKUP_COMPLETE'),
          'INCOMPATIBLE_PATCH_RECEIPT')
     old,_=read_file(path.parent/'original_worker.py')
     need(blob(old)==OLD_BLOB and sha(old)==record.get('old_sha256'),
