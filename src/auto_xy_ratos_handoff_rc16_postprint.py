@@ -734,11 +734,21 @@ class AutoXYRC16Handoff:
                     seal=prepared_postprint,
                     fingerprint=verified['fingerprint'],
                     original=original)
-            # Arm the one-use protected controller ONLY for eligible dual-tool
-            # independent prints (the six injected macros enforce the hold).
-            result = self._authorised_sd_open(
-                self.ratos.v_sd.cmd_SDCARD_PRINT_FILE,
-                FilenameProxy(gcmd, stage_name))
+            # A native SD file open legitimately emits reset_file before
+            # the selected job begins. Scope ONE trusted reset to this
+            # exact SHA/fingerprint-approved postprint source, and revoke
+            # the exemption even if native SD raises.
+            if prepared_postprint is not None:
+                postprint.begin_native_sd_open(stage_name)
+            try:
+                # Arm the one-use protected controller ONLY for eligible
+                # independent two-tool prints (six guarded start macros).
+                result = self._authorised_sd_open(
+                    self.ratos.v_sd.cmd_SDCARD_PRINT_FILE,
+                    FilenameProxy(gcmd, stage_name))
+            finally:
+                if prepared_postprint is not None:
+                    postprint.end_native_sd_open()
             handed_to_sd = True
             self._schedule_print_lock_reaper()
             return result
