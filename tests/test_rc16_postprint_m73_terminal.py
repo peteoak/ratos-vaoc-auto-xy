@@ -12,7 +12,7 @@ import ast
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'/'tools'))
-import rc16_postprint_terminal_lab as terminal
+import rc16_postprint_terminal_m73_rc16 as terminal
 import rc16_prepare_worker as worker
 from test_rc16_postprint_terminal_lab import GCODE
 
@@ -104,7 +104,7 @@ class M73TerminalProgressAcceptance(unittest.TestCase):
         self.assertEqual(original.read_bytes(),before)
 
     def test_module_is_valid_py39_and_no_duplicate_functions(self):
-        text=(ROOT/'src/tools/rc16_postprint_terminal_lab.py').read_text()
+        text=(ROOT/'src/tools/rc16_postprint_terminal_m73_rc16.py').read_text()
         self.assertEqual(text.count('def _inventory('),1)
         self.assertEqual(text.count('def _rewrite('),1)
         self.assertTrue(ast.parse(text,feature_version=(3,9)).body)
