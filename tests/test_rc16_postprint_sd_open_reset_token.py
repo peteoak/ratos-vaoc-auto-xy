@@ -139,7 +139,7 @@ class NozzlePostprintOpenReset(unittest.TestCase):
         x.origin.invalidate.assert_called()
 
     def test_handoff_source_has_scoped_try_finally_cleanup(self):
-        source=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint.py').read_text()
+        source=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py').read_text()
         start=source.index('postprint.begin_native_sd_open(stage_name)')
         stop=source.index('handed_to_sd = True',start)
         section=source[start:stop]
