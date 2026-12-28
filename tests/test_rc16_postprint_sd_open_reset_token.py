@@ -14,8 +14,8 @@ from unittest.mock import Mock
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
-import auto_xy_postprint_rc16 as addon
-import auto_xy_ratos_handoff_rc16_postprint as handoff
+import auto_xy_postprint_rc16_sdreset_rc16 as addon
+import auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16 as handoff
 
 NAME='__AutoXY_RC16_'+'a'*24+'.gcode'
 NONCE='b'*64
@@ -38,8 +38,8 @@ class NozzlePostprintOpenReset(unittest.TestCase):
         return obj
 
     def test_source_syntax_python39(self):
-        for name in ('auto_xy_postprint_rc16.py',
-                     'auto_xy_ratos_handoff_rc16_postprint.py'):
+        for name in ('auto_xy_postprint_rc16_sdreset_rc16.py',
+                     'auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py'):
             self.assertTrue(ast.parse(
                 (ROOT/'src'/name).read_text(),
                 feature_version=(3,9)).body)
