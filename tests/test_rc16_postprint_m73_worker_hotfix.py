@@ -136,6 +136,47 @@ class TransactionalM73PatchTests(unittest.TestCase):
             patcher.install()
         self.assertEqual(len(list(self.backup.iterdir())),count)
 
+    def test_actual_readonly_moonraker_gate_accepts_only_idle_next_off(self):
+        import test_rc16_postprint_runtime_release_gate as fixture
+        runtime,info=fixture.healthy(postprint=True)
+        def fake_get(url):
+            if url.endswith('/printer/info'):
+                return {'result':info}
+            if '?auto_xy_postprint_rc16' in url:
+                return {'result':{'status':{
+                    'auto_xy_postprint_rc16':
+                        runtime['auto_xy_postprint_rc16']}}}
+            return {'result':{'status':runtime}}
+        with patch.object(patcher,'get_json',side_effect=fake_get):
+            result=patcher.status()
+        self.assertEqual(result['status'],
+                         'IDLE_POSTPRINT_DISARMED_GUARDS_VERIFIED')
+        self.assertFalse(result['print_authorized'])
+        runtime['auto_xy_postprint_rc16']['next_print_armed']=True
+        with patch.object(patcher,'get_json',side_effect=fake_get):
+            with self.assertRaisesRegex(
+                    patcher.Refused,'POSTPRINT_NOT_DISARMED_OR_GUARDED'):
+                patcher.status()
+
+    def test_live_status_known_print_and_vaoc_active_refuse(self):
+        import test_rc16_postprint_runtime_release_gate as fixture
+        runtime,info=fixture.healthy(postprint=True)
+        def fake_get(url):
+            if url.endswith('/printer/info'):
+                return {'result':info}
+            if '?auto_xy_postprint_rc16' in url:
+                return {'result':{'status':{
+                    'auto_xy_postprint_rc16':
+                        runtime['auto_xy_postprint_rc16']}}}
+            return {'result':{'status':runtime}}
+        with patch.object(patcher,'get_json',side_effect=fake_get):
+            runtime['print_stats']['state']='printing'
+            with self.assertRaisesRegex(patcher.Refused,'PRINT_JOB_ACTIVE'):
+                patcher.status()
+            runtime['print_stats']['state']='complete'
+            runtime['gcode_macro _VAOC']['is_started']=True
+            with self.assertRaisesRegex(patcher.Refused,'NATIVE_VAOC_ACTIVE'):
+                patcher.status()
     def test_source_and_receipt_preserve_no_offset_changes(self):
         owner=self.workers/'saved_variables.cfg'
         owner.write_bytes(b'PRIVATE_ORIGINAL_CALIBRATION=preserved')
