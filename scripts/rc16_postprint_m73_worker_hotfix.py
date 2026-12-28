@@ -25,8 +25,8 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 OLD_BLOB='1f0b36319d5dea4695f4b1789f481b1363bee6a8'
-NEW_BLOB='383f8c897e12dfc9ed5645007bfe99bd64293913'
-SOURCE_REV='128deaaca7421edcd99a20129a19d34ba66fcf82'
+NEW_BLOB='bff64e494cf4380bb482f1fe8178986775a12289'
+SOURCE_REV='f923a78ece95a28a2d5ae660fc836b0b3cf31397'
 SOURCE_URL=('https://raw.githubusercontent.com/peteoak/'
             'ratos-vaoc-auto-xy/'+SOURCE_REV+
             '/src/tools/rc16_postprint_terminal_m73_rc16.py')
