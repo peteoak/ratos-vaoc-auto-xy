@@ -31,3 +31,48 @@ The actual `install` requires interactive SSH TTY + `sudo -v` BEFORE source back
 Dedicated `tests/test_rc16_postprint_sdreset_two_file_patch.py` uses actual reviewed old/new source bytes and disposable temp directories to exercise read-only preflight, two-file atomic install, private receipt integrity and exact rollback, crash-interrupted partial state, owner-edited/mode mismatch refusal, failure before/after restart and saved offsets/printer.cfg preserved. Synthetic `_http` tests refuse a known selected virtual-SD print and rearmed NEXT. These offline tests do not provide permission for a new trial or constitute actual printer physical verification.
 
 **Release boundary:** No download/installation should be recommended until offline CI, reviewed commit pin and live read-only state check are complete. The current owner should keep postprint disarmed, inspect whether a failed END_PRINT left the print/hotend active and avoid attempting another postprint test until this protected patch is actually applied and post-restart checks pass.
+
+## PR #58 merged — reviewed source-pinned supervised two-file patch
+
+PR #58 merged at immutable main commit `1bea0df578394d719ec9dd338f6353cf0e088fb4`, containing source-only code and tests. Reviewed branch head `9b81caed913be0418612fbef68ab4172f5fc8347` passed **990 tests run, 5 skipped, zero failures** in AutoXY RC15 dev5 offline review workflow 52371644102 job 161989120316; separate `.github/workflows/rc16-development.yml` remains failing. These are GitHub automated Python/disposable filesystem+fake service/Moonraker tests; actual owner's printer has NOT been patched or tested with the new code.
+
+NEW standalone patch script Git blob `7675c8d43decebf8692cdd7ec39dedde9f0d8594`, download exactly pinned to `REV=1bea0df578394d719ec9dd338f6353cf0e088fb4`. The script itself uses **independently SHA-pinned candidate sources** from immutable earlier commit `71274909af69bde879bd44c07d6734c2b69f9a6a` (both candidates verified to exist at that Git revision).
+
+### FIRST operator action: secure current state and READ-ONLY check
+
+If last selected print hit terminal success-token error, ordinary END_PRINT might not have run. Check Mainsail state, heater targets and SD selection. If a job remains active/paused/error-selected, **supervise normal Mainsail Cancel Print and verify heater targets OFF**, not M24/RESUME, manually injected END_PRINT or a copied success nonce. Then Mainsail `AUTO_XY_POSTPRINT_NEXT_OFF`; check the next/clearance ack are false.
+
+```bash
+REV=1bea0df578394d719ec9dd338f6353cf0e088fb4
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_sdreset_two_file_patch.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_sdreset_two_file_patch.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_sdreset_two_file_patch.py check
+```
+
+Expected `READY_FOR_SUPERVISED_RESET_PATCH` and runtime `ORIGINAL_V23_RUNTIME_IDLE_PROTECTED`. This command is READ ONLY: no backup creation, G-code, password prompt or service restart. If it refuses, STOP; do not bypass failed protected SD/Vaoc/fault state.
+
+### Owner-supervised install, only after check passes and printer physically idle
+
+The owner is responsible for preventing ANY new prints for the whole update/recovery period, as agreed. Install touches exactly TWO source modules, NOT the already installed PR57 M73 worker, printer.cfg/SAVE_CONFIG, offsets, macros, RatOS native END_PRINT, camera or vision. SSH must have an interactive terminal for `sudo -v` password prompt; command uses exact `sudo systemctl restart klipper` and verifies a new running service generation and loaded guards.
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_sdreset_two_file_patch.py install \
+  --ack-idle-maintenance-window
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_sdreset_two_file_patch.py check
+```
+
+Required first install result: `NEW_RUNTIME_VERIFIED` and exact private `receipt.json` path. Subsequent read-only check: `RESET_PATCH_ALREADY_PRESENT` with idle protected runtime and original heater_bed.control loaded. A successful source/loaded-runtime report DOES NOT establish actual safe optical postprint measurement; separate owner-supervised selected low profile two-tool trial is required later.
+
+### Manual receipt rollback ONLY if needed
+
+Do not blindly roll back on an apparent failure: the installer may already have restored original source and runtime. Read the exact emitted source/runtime phase and private receipt first. If exact review demands manual rollback, and the owner again ensures idle with no print starts:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_sdreset_two_file_patch.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/sdreset-two-files-ACTUAL/receipt.json
+```
+
+Use the ACTUAL emitted receipt path, not the literal placeholder. An extra `--ack-offline-recovery` is reserved only for unavailable Klipper when the operator has independently verified the physical machine is idle and state can no longer be queried; do not use it to override known active print, SD, VAOC, or security guard failures. Recovery does not uninstall v2.3 or the independent PR57 M73 worker; it restores only these two patched source modules. On any unexpected refusal, stop and inspect receipt/files safely rather than rerun.
