@@ -38,6 +38,7 @@ SIZE_STATUS=3*1024*1024
 SERVICE_TIMEOUT=120
 STARTUP_TIMEOUT=85
 SUDO_TIMEOUT=120
+_LAST_RECEIPT=None
 
 # Source path, installed path, exact frozen v2.3 blob, exact new blob.
 SOURCES=(
@@ -337,6 +338,7 @@ def check():
             'print_authorized':False}
 
 def install():
+    global _LAST_RECEIPT
     verified=check()
     need(verified['status']=='READY_FOR_SUPERVISED_RESET_PATCH',
          'RESET_PATCH_ALREADY_INSTALLED')
@@ -349,6 +351,7 @@ def install():
     live=runtime()
     service_before=_systemd_props()
     box=_backup_dir()
+    _LAST_RECEIPT=str(box/'receipt.json')
     doc={'schema':'rc16-postprint-sdreset-v1',
          'candidate_revision':REV,
          'phase':'BACKUP_IN_PROGRESS',
@@ -462,7 +465,8 @@ def main(argv=None):
              'reason_code':str(e)[:100] if isinstance(e,Refuse)
                            else type(e).__name__,
              'print_authorized':False,
-             'postprint_motion_authorized':False},indent=2))
+             'postprint_motion_authorized':False,
+             'private_receipt':_LAST_RECEIPT},indent=2))
         return 2
 
 if __name__=='__main__':
