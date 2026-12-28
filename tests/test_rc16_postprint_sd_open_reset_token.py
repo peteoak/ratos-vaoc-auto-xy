@@ -55,6 +55,26 @@ class NozzlePostprintOpenReset(unittest.TestCase):
         x.end_native_sd_open()
         self.assertIsNone(x._expected_sd_open)
 
+    def test_authenticated_final_token_after_file_open_can_run_native_end(self):
+        x=self.fixture()
+        x.enabled=True
+        x.gcode=SimpleNamespace(run_script_from_command=Mock())
+        x._live_selected=Mock(return_value={'is_active':True})
+        x.origin._bound=None
+        x.session.status=lambda:{'active':False}
+        cmd=SimpleNamespace(
+            get=lambda name,default='': NONCE if name=='TOKEN' else default,
+            error=lambda why:RuntimeError(why))
+        x.begin_native_sd_open(NAME)
+        x._invalidate_on_event('virtual_sdcard:reset_file')
+        x.end_native_sd_open()
+        # Before this fix, the initial native SD open reset had cleared
+        # the prepared token and the real terminal callback rejected it.
+        x.cmd_success_end(cmd)
+        x.gcode.run_script_from_command.assert_called_once_with('END_PRINT')
+        self.assertEqual(x._last_result['status'],'NOT_RUN')
+        self.assertIsNone(x._prepared)
+
     def test_later_genuine_reset_invalidates_even_same_filename(self):
         x=self.fixture()
         x.begin_native_sd_open(NAME)
