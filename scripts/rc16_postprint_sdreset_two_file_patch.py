@@ -281,6 +281,7 @@ def _receipt(box,state):
         state,sort_keys=True,indent=2).encode('ascii'),0o600)
 
 def _snapshot_receipt(box):
+    _check_dir(BACKUPS)
     need(box.parent==BACKUPS and box.name.startswith('sdreset-two-files-')
          and not box.is_symlink() and box.is_dir(),
          'UNREVIEWED_BACKUP_DIRECTORY')
@@ -389,7 +390,14 @@ def install():
         _receipt(box,doc)
         try:
             _restore(box,doc)
-            _restart(_systemd_props())
+            try:
+                recovery_baseline=_systemd_props()
+            except Refuse:
+                # First failed restart may have left Klipper stopped.
+                # Another supervised sudo restart still must produce an
+                # independently different, stable running generation.
+                recovery_baseline=service_before
+            _restart(recovery_baseline)
             doc['phase']='ORIGINAL_RUNTIME_VERIFIED'
             _receipt(box,doc)
         except Exception:
@@ -398,7 +406,7 @@ def install():
             raise Refuse('INSTALL_FAILED_RECOVERY_REQUIRES_RECEIPT_REVIEW')
         raise Refuse('INSTALL_FAILED_ORIGINAL_RUNTIME_VERIFIED')
 
-def rollback(receipt):
+def rollback(receipt,ack_offline_recovery=False):
     path=Path(receipt)
     need(path.name=='receipt.json' and path.parent.parent==BACKUPS,
          'UNREVIEWED_RECEIPT_PATH')
@@ -408,9 +416,19 @@ def rollback(receipt):
         'BACKUP_COMPLETE','SOURCES_INSTALLED','INSTALL_FAILED',
         'NEW_RUNTIME_VERIFIED','ORIGINAL_SOURCES_RESTORED'),
         'RECEIPT_NOT_A_VALID_ACTIVE_PATCH')
-    runtime()  # never rollback a selected print
+    try:
+        runtime()  # refuse known active/selected print
+    except Refuse as err:
+        # Never bypass a KNOWN active job or a failed guard; only permit
+        # explicitly owner-confirmed physical idle when Klipper is down.
+        if str(err) not in ('KLIPPER_NOT_READY',) or not ack_offline_recovery:
+            raise
     _tty_sudo()
-    old=_systemd_props()
+    try:
+        old=_systemd_props()
+    except Refuse:
+        need(ack_offline_recovery,'LIVE_SERVICE_STATUS_REQUIRED_FOR_RECOVERY')
+        old={'MainPID':'0','InvocationID':'0'*32}
     _restore(box,doc)
     _restart(old)
     doc['phase']='ORIGINAL_RUNTIME_VERIFIED'
@@ -423,6 +441,7 @@ def main(argv=None):
     parser.add_argument('action',choices=('check','install','rollback'))
     parser.add_argument('--ack-idle-maintenance-window',action='store_true')
     parser.add_argument('--receipt')
+    parser.add_argument('--ack-offline-recovery',action='store_true')
     args=parser.parse_args(argv)
     try:
         if args.action=='check':
@@ -434,7 +453,8 @@ def main(argv=None):
                 result=install()
             else:
                 need(bool(args.receipt),'PRIVATE_RECEIPT_REQUIRED')
-                result=rollback(args.receipt)
+                result=rollback(args.receipt,
+                                ack_offline_recovery=args.ack_offline_recovery)
         print(json.dumps(result,sort_keys=True,indent=2))
         return 0
     except Exception as e:
