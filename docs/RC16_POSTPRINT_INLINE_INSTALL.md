@@ -35,4 +35,58 @@ Offline Python3.9 syntax and all tests must pass; tests cover real temporary gen
 5. If an actual partial failure occurs, inspect emitted phase and receipt rather than repeat; use only that exact receipt for supervised `rollback --ack-idle-maintenance-window` when needed.
 6. Only afterward select one low-profile independent two-tool print with a physically safe VAOC path, arm NEXT_ON once and supervise camera motion; no claim of physical qualification before observed results.
 
-Release commit/commands are filled in AFTER the full reviewed CI and merge. **Do not use branch or placeholder commit as an installation command.**
+## PR #59 merged — qualified offline release, owner-supervised printer installation
+
+PR #59 merged at immutable main Git SHA `4e4311a557874de9c95a47732ce6b3a9f822be5a`; importantly, this is a true merge, so the separately source-pinned candidate commit referenced inside the installer remains reachable from main. The reviewed PR head `0ba820e62356cbfd87658d59e83ef70d32e362a6` passed **1020 automated tests run, 5 skipped, zero failures** (AutoXY RC15 dev5 offline review run 52434163662, job 162200904688). The separate historical RC16-development.yml workflow remains failing and is not represented as passing. No physical printer test has been done for this release.
+
+Exact reviewed Python installer blob: `5d7ae93438cde7118f2ddfdbb7cbccb838baa58e`. New runtime and sealer pinned blobs: `8fc21568fa599a4191d5c549e4562c046298ac69`, `b24ff8ffe6331eb31cb8c8779c895991efd9c6e6`.
+
+### 1. Confirm idle, then download + READ-ONLY preflight
+
+With the owner observing the printer, ensure the prior failed print has properly stopped and both hotend/bed heater targets are off. If there is still an active or selected print, use normal supervised Mainsail Cancel Print. Do not issue M24/direct virtual-SD/END_PRINT or arbitrary original completion token. Mainsail `AUTO_XY_POSTPRINT_NEXT_OFF` should be run to clear any prior experimental opt-in. If an AutoXY fault remains, follow the original guarded recovery; do not silently clear flags.
+
+```bash
+REV=4e4311a557874de9c95a47732ce6b3a9f822be5a
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_postprint_inline_upgrade.py" \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py check
+```
+
+Expected `READY_FOR_SUPERVISED_INLINE_UPGRADE`, `ORIGINAL_V23_RUNTIME_IDLE_PROTECTED`, files=2, and changes_made=false. No sudo password prompt, new source, backup, Klipper restart, G-code or movement during this preflight. If it refuses, STOP. Do not assume v2.3 code source still matches if the owner has since changed or installed another patch; preserve the diagnostic result.
+
+### 2. One owner-supervised installation command (only if check PASSES)
+
+Owner keeps printer physically idle with no other new print starts throughout installation and rollback. Interactive SSH console required for normal sudo password prompt.
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py install \
+  --ack-idle-maintenance-window
+```
+
+Expected `NEW_RUNTIME_VERIFIED` and an exact new PRIVATE `inline-two-files-.../receipt.json` path. The installer authenticates `sudo -v` before modifying any code and uses the owner-established `sudo systemctl restart klipper` to load new Klipper addon. The original protected handoff and factory RatOS macros are not changed. The old M73 worker sealer is backed up and replaced with inline sealer. This is a supervised beta, and source/runtime verification is not a physical nozzle/finished-part clearance test.
+
+### 3. Read-only post-install status
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py status
+```
+
+Expected `INLINE_UPGRADE_ALREADY_PRESENT`, `INLINE_RUNTIME_IDLE_PROTECTED`, loaded original SD/resume/cancel guards, `heater_bed.control`, and OFF NEXT opt-in. Do not start a print if any gate is refused or Klipper shows an error.
+
+### 4. Rollback only if required after receipt review
+
+Do NOT blindly retry install on a refusal: an original-source restore may have already succeeded. The installer emits a private receipt if it reached file modification; check the reported state and only use that exact receipt when manual rollback is necessary and printer physically idle.
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/inline-two-files-ACTUAL/receipt.json
+```
+
+Replace `inline-two-files-ACTUAL` with the real private directory printed by the install. `--ack-offline-recovery` is only for independently owner-confirmed physically idle Klipper-unavailable recovery, never to override a known active/selected SD or VAOC job. A successful rollback restores only the original optional addon and PR57 worker, maintaining original printing. It verifies new service generation and old guarded runtime. Owner's nozzle offsets and printer.cfg remain unmodified.
+
+### 5. First actual camera/print acceptance (separate from installation)
+
+Only if loaded runtime checks pass, choose one short, low-profile independent T0/T1 print with owner-verified safe path to fixed VAOC camera. Arm using existing Mainsail `AUTO_XY_POSTPRINT_NEXT_ON` (macro contains ACK=1), then start ORIGINAL slicer file through normal RatOS. Expected generated G-code has signed inline measurement immediately before unmodified END_PRINT and M73 after. Normal RC16 six-gate start remains mandatory. Supervise and report measured drift/status before print complete; camera function still physically unverified. No new offsets are applied.
