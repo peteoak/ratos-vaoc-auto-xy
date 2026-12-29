@@ -135,6 +135,16 @@ class InlineSessionTests(unittest.TestCase):
         self.assertTrue(any('Continuing ORIGINAL RatOS END_PRINT' in m
                             for m in cmd.messages))
 
+    def test_reviewed_pr58_native_sd_open_callback_is_noop_not_token_reset(self):
+        self.arm_and_reserve()
+        self.obj._handoff.busy=True
+        self.obj.begin_native_sd_open(NAME)
+        self.obj.end_native_sd_open()
+        self.assertTrue(self.obj.session.status()['next_print_armed'])
+        self.assertEqual(self.obj._prepared['nonce'],TOKEN)
+        with self.assertRaises(inline.PostprintRefusal):
+            self.obj.begin_native_sd_open('another.gcode')
+
     def test_operator_off_during_selected_print_skips_diagnostic(self):
         self.arm_and_reserve()
         self.obj.cmd_next_off(Command())
