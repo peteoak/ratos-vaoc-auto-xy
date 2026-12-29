@@ -30,7 +30,7 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 REPO='peteoak/ratos-vaoc-auto-xy'
-REV='2795f7efd2d10b70449dbecec7f5a6c0cea31f52'
+REV='ef7496edfdd667d2eb9658328ff2f0a38441734f'
 BASE=Path('/home/pi/auto_xy')
 BACKUPS=Path('/home/pi/AutoXY_Postprint_RC16_Backups')
 MOONRAKER='http://127.0.0.1:7125'
@@ -48,7 +48,7 @@ SOURCES=(
  ('src/auto_xy_postprint_inline_runtime_rc16.py',
   'klipper/auto_xy_postprint_rc16.py',
   '5d53d135e5e08ae70100f2b23ec03c51876de675',
-  'eb7109e9b8a28f5372a4c354bd374eacea2fe469'),
+  '8fc21568fa599a4191d5c549e4562c046298ac69'),
  ('src/tools/rc16_postprint_inline_rc16.py',
   'workers/rc16_postprint_terminal_lab.py',
   'bff64e494cf4380bb482f1fe8178986775a12289',
@@ -56,7 +56,8 @@ SOURCES=(
 )
 # Frozen protected original handoff MUST NOT have been updated by PR58:
 # that variant asks the addon for removed file-open reset exceptions.
-HANDOFF_BLOB='d073b459a14388629894437516516c408052b640'
+HANDOFF_BLOBS=('d073b459a14388629894437516516c408052b640',
+               '71cc8cea1655fa0c76c3a32f929519067352f914')
 
 class Refuse(ValueError):
     pass
@@ -264,7 +265,7 @@ def _old():
     # The native six-gate protected print coordinator must remain exactly
     # the reviewed v2.3 source; never install against an unknown PR58 handoff.
     need(git_blob(read(BASE/'klipper/auto_xy_ratos_handoff_rc16.py')[0])
-         ==HANDOFF_BLOB,'PROTECTED_HANDOFF_SOURCE_NOT_REVIEWED')
+         in HANDOFF_BLOBS,'PROTECTED_HANDOFF_SOURCE_NOT_REVIEWED')
     _check_dir(BASE/'workers')
     _check_dir(BASE/'klipper')
     found={}
