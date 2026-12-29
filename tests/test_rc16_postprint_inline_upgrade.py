@@ -157,6 +157,81 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual((self.base/tool.SOURCES[0][1]).read_bytes(),
                          self.new[tool.SOURCES[0][1]])
 
+    def test_real_loaded_status_verifies_inline_ownership_and_heater_pid(self):
+        cfg={'auto_xy_gate':{},'auto_xy_ratos_handoff_rc16':{},
+             'auto_xy_postprint_rc16':{},
+             'gcode_macro END_PRINT':{},
+             'gcode_macro AUTO_XY_POSTPRINT_NEXT_ON':{},
+             'gcode_macro AUTO_XY_POSTPRINT_NEXT_OFF':{},
+             'gcode_macro AUTO_XY_POSTPRINT_STATUS':{},
+             'heater_bed':{'control':'pid'}}
+        status={
+            'configfile':{'config':cfg},
+            'print_stats':{'state':'complete'},
+            'virtual_sdcard':{'is_active':False,'file_path':''},
+            'gcode_macro _VAOC':{'is_started':False},
+            'auto_xy_ratos_handoff_rc16':{
+                'enabled':True,'armed':True,'busy':False,
+                'sd_api_guarded':True,'resume_api_guarded':True},
+            'save_variables':{'variables':{
+                'auto_xy_v2_fault':0,'auto_xy_v2_in_progress':0}}
+        }
+        post={'enabled':True,'hook_installed':True,
+              'ready_phase':'INLINE_COMMAND_ARMED',
+              'inline_command_registered':True,
+              'replaces_end_print':False,
+              'replaces_finish_gate':False,
+              'cancel_entry_guard_healthy':True,
+              'next_print_armed':False,'active_postprint_session':False,
+              'owner_mechanical_clearance_ack':False}
+        def fake_http(route):
+            if route=='/printer/info':return {'state':'ready'}
+            if route.endswith('?auto_xy_postprint_rc16'):
+                return {'status':{'auto_xy_postprint_rc16':post}}
+            return {'status':status}
+        with patch.object(tool,'_http',side_effect=fake_http):
+            self.assertEqual(tool.runtime(expect_inline=True)['status'],
+                             'INLINE_RUNTIME_IDLE_PROTECTED')
+            post['replaces_end_print']=True
+            with self.assertRaisesRegex(
+                  tool.Refuse,'INLINE_NATIVE_END_PRINT_OWNERSHIP_NOT_VERIFIED'):
+                tool.runtime(expect_inline=True)
+            post['replaces_end_print']=False
+            status['virtual_sdcard']['file_path']='printed_file.gcode'
+            with self.assertRaisesRegex(
+                    tool.Refuse,'SELECTED_OR_ACTIVE_SD_FILE'):
+                tool.runtime(expect_inline=True)
+            status['virtual_sdcard']['file_path']=''
+            del cfg['heater_bed']['control']
+            with self.assertRaisesRegex(
+                    tool.Refuse,'HEATER_BED_SAVED_PID_CONTROL_NOT_LOADED'):
+                tool.runtime(expect_inline=True)
+
+    def test_interactive_restart_uses_required_sudo_without_minus_n(self):
+        from subprocess import CompletedProcess
+        new={'MainPID':'222','InvocationID':'b'*32,
+             'ActiveState':'active','SubState':'running'}
+        commands=[]
+        def run(args,**kwargs):
+            commands.append((args,kwargs))
+            return CompletedProcess(args,0,b'',b'')
+        with patch.object(tool.shutil,'which',
+                    side_effect=lambda name:'/usr/bin/'+name),\
+             patch.object(tool.subprocess,'run',side_effect=run),\
+             patch.object(tool,'_systemd_props',side_effect=[new,new]),\
+             patch.object(tool,'runtime',return_value={'status':'INLINE_RUNTIME_IDLE_PROTECTED'}),\
+             patch.object(tool.time,'sleep',return_value=None):
+            result=tool._restart(
+                {'MainPID':'100','InvocationID':'a'*32},
+                expect_inline=True)
+        self.assertEqual(result['status'],'INLINE_RUNTIME_IDLE_PROTECTED')
+        self.assertEqual(commands[0][0],
+            ['/usr/bin/sudo','/usr/bin/systemctl','restart','klipper'])
+        self.assertNotIn('-n',commands[0][0])
+        self.assertIsNone(commands[0][1]['stdin'])
+        self.assertIsNone(commands[0][1]['stdout'])
+        self.assertIsNone(commands[0][1]['stderr'])
+
     def test_python39_and_only_2_targets_untouched_printer_config(self):
         self.assertTrue(ast.parse(SCRIPT.read_text(),feature_version=(3,9)).body)
         self.assertEqual({row[1] for row in tool.SOURCES},
