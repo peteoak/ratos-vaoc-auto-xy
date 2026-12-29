@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""RC16 supervised diagnostic: insert one protected command before native END_PRINT.
+
+Generated file only, never edits owner G-code. Keeps exact original END_PRINT
+and optional trailing Orca M73 in their original order. No completion wrapper,
+no replaced RatOS end macro and no success-token command. Measurement and
+cleanup are separate: expected diagnostic failure must return normally.
+This source-only module sends NO printer commands or movement.
 """RC16 lab: exact-source post-print terminal G-code sealing (NOT INSTALLED).
 
 Transforms a freshly prepared, still-unselected RC16 protected print file:
@@ -64,7 +71,7 @@ def _bind_worker_io():
     lines=mod.lines
     identity=mod.identity
 
-COMMAND = b'AUTOXY_POSTPRINT_SUCCESS_END'
+COMMAND = b'AUTOXY_POSTPRINT_MEASURE'
 TRAILER = re.compile(
     rb'^\s*END_PRINT\s*(?:;[^\r\n]*)?$', re.I)
 HEADER_LINE = re.compile(rb'^\s*(?:;.*)?$', re.I)
@@ -76,7 +83,7 @@ PROTECTED_COMMANDS = (
 OTHER_END = re.compile(rb'^\s*END_PRINT(?:\s|$)', re.I)
 # RatOS and Orca may append a single M73 progress update after END_PRINT.
 # Accept ONLY bounded progress P0..100 with optional remaining time,
-# and move it before the postprint completion wrapper. Any other
+# and preserve it after native END_PRINT without modification. Any other
 # executable trailing code remains a fail-closed refusal.
 FINAL_M73 = re.compile(
     rb'^\s*M73\s+P(?:100|[1-9]?\d)'
