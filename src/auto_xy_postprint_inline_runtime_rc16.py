@@ -220,6 +220,23 @@ class AutoXYPostprintRC16:
         self._motion_invalid=False
         self._done=False
 
+    def begin_native_sd_open(self,filename):
+        # Compatibility with the later, still protected PR58 handoff.  The
+        # inline design intentionally does NOT bind or clear its one-shot
+        # consent on native virtual-SD reset, because no ending wrapper
+        # can now lose its token during preprint homing. The protected
+        # coordinator already permits exactly one authenticated file open.
+        require(self._prepared is not None
+                and filename==self._prepared['filename']
+                and self._handoff is not None and self._handoff.busy
+                and self._registered,
+                'Unexpected native SD file-open for inline postprint')
+
+    def end_native_sd_open(self):
+        # There is no reset exception to leave armed. Backward-compatible
+        # no-op only for exact reviewed PR58 handoff source.
+        return None
+
     def discard_unselected_print(self,why):
         self._clear(why)
 
