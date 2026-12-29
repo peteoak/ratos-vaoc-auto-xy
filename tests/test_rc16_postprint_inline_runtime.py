@@ -111,7 +111,10 @@ class InlineSessionTests(unittest.TestCase):
         self.assertFalse(x._motion_invalid)
         self.ps['phase']='FINISHING'
         x._on_motion_event('stepper_enable:motor_off')
-        self.assertTrue(x._motion_invalid)
+        self.assertTrue(x._motion_invalid,repr({
+            'protected':x.gate._protected_session,
+            'prepared':x._prepared,
+            'filename':x._prepared['filename'] if x._prepared else None}))
 
     def test_noneligible_print_consumes_one_shot_opt_in(self):
         self.obj.session.arm_next(printer_idle=True,
@@ -168,7 +171,8 @@ class InlineSessionTests(unittest.TestCase):
              patch.object(inline,'perform_postprint_diagnostic',
                           return_value={'status':'PASS','saved_offsets_modified':False}):
             self.obj.cmd_measure(Command())
-        self.assertEqual(self.obj._last_result['status'],'PASS')
+        self.assertEqual(self.obj._last_result['status'],'PASS',
+                         repr(self.obj._last_result))
         self.assertFalse(self.obj.session.status()['next_print_armed'])
         self.assertTrue(self.obj._done)
         self.obj.gcode.run_script_from_command.assert_not_called()
