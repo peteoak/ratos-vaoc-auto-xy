@@ -181,7 +181,10 @@ class AutoXYPostprintRC16:
                s['last_result']))
 
     def wants_next_print(self):
+        # A reservation belongs to exactly ONE selected file. Never allow
+        # that still-armed RAM flag to opt a second job into the diagnostic.
         return bool(self.enabled and self._registered and
+                    self._prepared is None and
                     self.session.status()['next_print_armed'])
 
     def consume_ineligible_print(self,why):
