@@ -41,7 +41,7 @@ class UpgradeTests(unittest.TestCase):
         self.new={}
         handoff=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint.py').read_bytes()
         (self.base/'klipper/auto_xy_ratos_handoff_rc16.py').write_bytes(handoff)
-        self.assertEqual(tool.git_blob(handoff),tool.HANDOFF_BLOB)
+        self.assertIn(tool.git_blob(handoff),tool.HANDOFF_BLOBS)
         for source,dest,old_blob,new_blob in tool.SOURCES:
             old=(ROOT/ORIGINAL[dest]).read_bytes()
             new=(ROOT/source).read_bytes()
@@ -115,6 +115,16 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(attempts,[True,False])
         for dest,old in self.old.items():
             self.assertEqual((self.base/dest).read_bytes(),old)
+
+    def test_existing_pr58_handoff_supported_without_overwriting_it(self):
+        path=self.base/'klipper/auto_xy_ratos_handoff_rc16.py'
+        reviewed=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py').read_bytes()
+        self.assertIn(tool.git_blob(reviewed),tool.HANDOFF_BLOBS)
+        path.write_bytes(reviewed)
+        self.assertEqual(tool.check()['status'],
+                         'READY_FOR_SUPERVISED_INLINE_UPGRADE')
+        tool.install()
+        self.assertEqual(path.read_bytes(),reviewed)
 
     def test_owner_edited_worker_or_handoff_refused_without_writes(self):
         target=self.base/'workers/rc16_postprint_terminal_lab.py'
