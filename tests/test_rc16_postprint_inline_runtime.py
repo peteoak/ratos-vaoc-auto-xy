@@ -52,7 +52,7 @@ class InlineSessionTests(unittest.TestCase):
             flag=lambda n:False, pending_toolshifts=3,
             _motion_motor_signature=lambda:('abc',),
             _vision_session_invalid=False,
-            _commission_data={'camera':'real'}),
+            _commission_data={'camera':'real'})
         self.obj=inline.AutoXYPostprintRC16.__new__(
             inline.AutoXYPostprintRC16)
         x=self.obj
