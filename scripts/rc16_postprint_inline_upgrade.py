@@ -372,7 +372,7 @@ def install():
     service_before=_systemd_props()
     box=_backup_dir()
     _LAST_RECEIPT=str(box/'receipt.json')
-    doc={'schema':'rc16-postprint-sdreset-v1',
+    doc={'schema':'rc16-postprint-inline-v1',
          'candidate_revision':REV,
          'phase':'BACKUP_IN_PROGRESS',
          'files':{}}
