@@ -58,6 +58,15 @@ SOURCES=(
 # that variant asks the addon for removed file-open reset exceptions.
 HANDOFF_BLOBS=('d073b459a14388629894437516516c408052b640',
                '71cc8cea1655fa0c76c3a32f929519067352f914')
+# PR58 addon was installed on the owner's printer. Recognise it as an
+# APPROVED starting source, but always preserve its exact original bytes in
+# this transaction's private backup and restore exactly that variant.
+# Unrecognised/owner-edited bytes remain a hard refusal.
+PR58_ADDON_BLOB='d82cea1b3d8f1273a728b8089bb25298563a5b95'
+def approved_original_blobs(dest,old):
+    if dest=='klipper/auto_xy_postprint_rc16.py':
+        return (old,PR58_ADDON_BLOB)
+    return (old,)
 
 class Refuse(ValueError):
     pass
@@ -272,8 +281,10 @@ def _old():
     for source,dest,old,new in SOURCES:
         data,mode=read(BASE/dest)
         current=git_blob(data)
-        need(current in (old,new),'UNKNOWN_OWNER_EDITED_INSTALLED_SOURCE')
+        need(current in approved_original_blobs(dest,old)+(new,),
+             'UNKNOWN_OWNER_EDITED_INSTALLED_SOURCE')
         found[dest]={'source':source,'old':old,'new':new,
+                     'approved_originals':approved_original_blobs(dest,old),
                      'blob':current,'bytes':data,'mode':mode}
     return found
 
@@ -320,27 +331,29 @@ def _restore(box,doc):
     for idx,(source,dest,old,new) in enumerate(SOURCES):
         entry=doc['files'][dest]
         data,_=read(box/('original_%d.py'%idx))
-        need(git_blob(data)==old and sha(data)==entry['original_sha256'],
+        need(git_blob(data)==entry['original_blob'] and
+             git_blob(data) in approved_original_blobs(dest,old) and
+             sha(data)==entry['original_sha256'],
              'PRIVATE_BACKUP_CORRUPTED')
         current,mode=read(BASE/dest)
-        need(git_blob(current) in (old,new) and
+        need(git_blob(current) in (entry['original_blob'],new) and
              mode==entry['mode'],'OWNER_EDIT_OR_MODE_REFUSE_RESTORE')
         originals[dest]=(data,mode)
     for source,dest,old,new in SOURCES:
         data,mode=originals[dest]
-        if git_blob(read(BASE/dest)[0])!=old:
+        if git_blob(read(BASE/dest)[0])!=doc['files'][dest]['original_blob']:
             atomic(BASE/dest,data,mode)
-        need(git_blob(read(BASE/dest)[0])==old,
+        need(git_blob(read(BASE/dest)[0])==doc['files'][dest]['original_blob'],
              'SOURCE_RESTORE_HASH_MISMATCH')
     doc['phase']='ORIGINAL_SOURCES_RESTORED'
     _receipt(box,doc)
 
 def check():
     current=_old()
-    need(all(x['blob'] in (x['old'],x['new']) for x in current.values()),
-         'UNEXPECTED_INSTALLED_SOURCE')
+    need(all(x['blob'] in x['approved_originals']+(x['new'],)
+             for x in current.values()),'UNEXPECTED_INSTALLED_SOURCE')
     state='ORIGINAL_V23_SOURCES' if all(
-        x['blob']==x['old'] for x in current.values()) else (
+        x['blob'] in x['approved_originals'] for x in current.values()) else (
         'RESET_PATCH_ALREADY_PRESENT' if all(
             x['blob']==x['new'] for x in current.values())
         else 'PARTIAL_OR_MIXED_SOURCE')
@@ -366,7 +379,8 @@ def install():
     _tty_sudo()
     payload=_new_candidates()
     originals=_old()
-    need(all(x['blob']==x['old'] for x in originals.values()),
+    need(all(x['blob'] in x['approved_originals']
+             for x in originals.values()),
          'SOURCES_CHANGED_SINCE_PREFLIGHT')
     live=runtime(expect_inline=False)
     service_before=_systemd_props()
@@ -379,7 +393,9 @@ def install():
     for idx,(source,dest,old,new) in enumerate(SOURCES):
         data=originals[dest]['bytes']
         doc['files'][dest]={
-            'old_blob':old,'new_blob':new,'original_sha256':sha(data),
+            'old_blob':old,'new_blob':new,
+            'original_blob':originals[dest]['blob'],
+            'original_sha256':sha(data),
             'candidate_sha256':sha(payload[dest]),
             'mode':originals[dest]['mode']}
         atomic(box/('original_%d.py'%idx),data,0o600)
@@ -390,7 +406,8 @@ def install():
     try:
         need(runtime(expect_inline=False)['status']==live['status'],
              'RUNTIME_CHANGED_DURING_PRIVATE_BACKUP')
-        need(all(git_blob(read(BASE/dest)[0])==old
+        need(all(git_blob(read(BASE/dest)[0])==
+                 originals[dest]['blob']
                  for _,dest,old,_ in SOURCES),
              'SOURCE_CHANGED_AFTER_BACKUP')
         for _,dest,old,new in SOURCES:
