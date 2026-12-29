@@ -6,21 +6,6 @@ and optional trailing Orca M73 in their original order. No completion wrapper,
 no replaced RatOS end macro and no success-token command. Measurement and
 cleanup are separate: expected diagnostic failure must return normally.
 This source-only module sends NO printer commands or movement.
-"""RC16 lab: exact-source post-print terminal G-code sealing (NOT INSTALLED).
-
-Transforms a freshly prepared, still-unselected RC16 protected print file:
-  END_PRINT
-becomes:
-  AUTOXY_POSTPRINT_SUCCESS_END TOKEN=<random per-print nonce>
-
-The corresponding Klipper command must invoke the existing RatOS END_PRINT in a
-finally block. Native CANCEL_PRINT calls original END_PRINT, never this command;
-thus no global END_PRINT hook is proof of successful completion. A future live
-adapter must independently guard cancellation during the diagnostic itself.
-
-This helper never executes G-code. Atomic file modification occurs ONLY in a
-new, still-unselected AutoXY GENERATED FILE, not the user's original G-code,
-configuration, saved offsets or printer camera settings. Not an installer.
 """
 import hashlib
 import os
