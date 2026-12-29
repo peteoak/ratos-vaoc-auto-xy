@@ -167,7 +167,7 @@ class UpgradeTests(unittest.TestCase):
         entry=meta['files']['klipper/auto_xy_postprint_rc16.py']
         self.assertEqual(entry['original_blob'],
                          'd82cea1b3d8f1273a728b8089bb25298563a5b95')
-        self.assertEqual((private/'original_0.py').read_bytes(),pr58_addon)
+        self.assertEqual((private.parent/'original_0.py').read_bytes(),pr58_addon)
         self.assertEqual(tool.rollback(str(private))['status'],
                          'ORIGINAL_RUNTIME_VERIFIED')
         self.assertEqual(addon.read_bytes(),pr58_addon)
@@ -209,7 +209,7 @@ class UpgradeTests(unittest.TestCase):
         addon.write_bytes((ROOT/'src/auto_xy_postprint_rc16_sdreset_rc16.py').read_bytes())
         receipt=tool.install()
         private=Path(receipt['receipt'])
-        (private/'original_0.py').write_bytes(
+        (private.parent/'original_0.py').write_bytes(
             (ROOT/'src/auto_xy_postprint_rc16.py').read_bytes())
         with self.assertRaisesRegex(tool.Refuse,'PRIVATE_BACKUP_CORRUPTED'):
             tool.rollback(str(private))
