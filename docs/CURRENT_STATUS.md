@@ -751,3 +751,19 @@ PR inline installer patch branch `fix/rc16-inline-pr58-installed-addon-20261229`
 Initial user's pasted `curl` error 404 was only because terminal pasted a bracketed-paste `^[[200~REV=...` prefix so the shell did not set REV; subsequent exact SHA download succeeded with 20254 bytes. Only the second command's read-only `check` was executed and refused. This is NOT proof of an attempted source installation. Do not advise chmod, direct editing, manual backups, bypassing exact source pins, or reusing an installer that rejects the user's known reviewed PR58 addon.
 
 Wait for CI and a reviewed immutable merged replacement installer before new check/install commands. Avoid installing while an active/selected virtual SD file or heater targets remain after the earlier failed wrapper. Operator retains physical no-new-print responsibility.
+## 29 December 2026 — PR #60 MERGED: owner site-source mismatch solved, no on-printer changes
+
+User's last READ-ONLY command conclusively identifies the on-printer triplet as `handoff 71cc8cea1655fa0c76c3a32f929519067352f914` (PR58), `postprint addon d82cea1b3d8f1273a728b8089bb25298563a5b95` (PR58), and worker `bff64e494cf4380bb482f1fe8178986775a12289` (PR57). The first PR59 installer `check` failed because its addon startup allowlist omitted the exact known PR58 addon SHA; NOT an unknown owner edit. PR #60 merged with a TRUE MERGE at immutable Git revision `389e5c6b5a68999c91379879d60b5dc982caf435`, reviewed head `8418219cfd8abdfbdfb604f36790571f4b7045dc`. Updated one-file script `scripts/rc16_postprint_inline_upgrade.py` Git blob `914aaaab4f8546d41530206967236e024597979c` now recognises the exact PR58 addon as an APPROVED starting source while still rejecting any other/owner-edited bytes. Original file SHA is recorded privately per destination and explicit rollback AND failed-install recovery restore EXACT previous PR58 bytes/mode, not the v2.3 variant by assumption. Original handoff, native RatOS END_PRINT, PR57 worker before opt-in source upgrade, saved XY/Z nozzle offsets and printer.cfg untouched.
+
+New offline tests include authentic PR58 handoff/addon + PR57 worker read-only gate, exact candidate install and private receipt PR58 restore, failed service-restart rollback preserving PR58 byte-for-byte, private backup corruption/unknown owner-edit refusal. **1024 Python tests executed, 5 skipped, zero failures** in GitHub AutoXY RC15 dev5 offline review workflow run 52454017955, job 162266734803 (HEAD of reviewed PR). Separate historical RC16 development workflow unsuccessful and not claimed passing. No physical printer verification of PR60 changes; user needs download/recheck.
+
+Owner-facing READ-ONLY first command (avoids shell REV variable and accidental bracketed-paste prefix):
+
+```bash
+curl -fL --retry 3 \
+  https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/389e5c6b5a68999c91379879d60b5dc982caf435/scripts/rc16_postprint_inline_upgrade.py \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_upgrade.py check
+```
+
+Expected `READY_FOR_SUPERVISED_INLINE_UPGRADE` IF current printer Klipper READY, protected handoff idle, postprint NEXT OFF, virtual SD has NO selected file, native VAOC idle and no persisted fault, heater_bed.control loaded. A refusal on one of these live runtime checks is important: do not bypass, source edit or proceed. If preflight passes and owner ensures no new prints during maintenance, one `install --ack-idle-maintenance-window` SSH command invokes interactive sudo and restarts Klipper, then read-only `status` must report `INLINE_UPGRADE_ALREADY_PRESENT`, `INLINE_RUNTIME_IDLE_PROTECTED`. Private backup receipt for exact original PR58 addon+PR57 worker. No owner printer changes via these GitHub actions.
