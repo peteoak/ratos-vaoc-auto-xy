@@ -58,6 +58,8 @@ class UpgradeTests(unittest.TestCase):
            b'#*# <---------------------- SAVE_CONFIG ---------------------->\n'
            b'#*# [heater_bed]\n#*# control = pid\n'
            b'#*# pid_Kp = 55\n#*# z_offset = private\n')
+        self.real_runtime=tool.runtime
+        self.real_restart=tool._restart
         self.mocks=[
             patch.object(tool,'runtime',
                   side_effect=lambda expect_inline=False:{
@@ -200,22 +202,22 @@ class UpgradeTests(unittest.TestCase):
                 return {'status':{'auto_xy_postprint_rc16':post}}
             return {'status':status}
         with patch.object(tool,'_http',side_effect=fake_http):
-            self.assertEqual(tool.runtime(expect_inline=True)['status'],
+            self.assertEqual(self.real_runtime(expect_inline=True)['status'],
                              'INLINE_RUNTIME_IDLE_PROTECTED')
             post['replaces_end_print']=True
             with self.assertRaisesRegex(
                   tool.Refuse,'INLINE_NATIVE_END_PRINT_OWNERSHIP_NOT_VERIFIED'):
-                tool.runtime(expect_inline=True)
+                self.real_runtime(expect_inline=True)
             post['replaces_end_print']=False
             status['virtual_sdcard']['file_path']='printed_file.gcode'
             with self.assertRaisesRegex(
                     tool.Refuse,'SELECTED_OR_ACTIVE_SD_FILE'):
-                tool.runtime(expect_inline=True)
+                self.real_runtime(expect_inline=True)
             status['virtual_sdcard']['file_path']=''
             del cfg['heater_bed']['control']
             with self.assertRaisesRegex(
                     tool.Refuse,'HEATER_BED_SAVED_PID_CONTROL_NOT_LOADED'):
-                tool.runtime(expect_inline=True)
+                self.real_runtime(expect_inline=True)
 
     def test_interactive_restart_uses_required_sudo_without_minus_n(self):
         from subprocess import CompletedProcess
@@ -231,7 +233,7 @@ class UpgradeTests(unittest.TestCase):
              patch.object(tool,'_systemd_props',side_effect=[new,new]),\
              patch.object(tool,'runtime',return_value={'status':'INLINE_RUNTIME_IDLE_PROTECTED'}),\
              patch.object(tool.time,'sleep',return_value=None):
-            result=tool._restart(
+            result=self.real_restart(
                 {'MainPID':'100','InvocationID':'a'*32},
                 expect_inline=True)
         self.assertEqual(result['status'],'INLINE_RUNTIME_IDLE_PROTECTED')
