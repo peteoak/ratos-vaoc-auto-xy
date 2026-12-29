@@ -128,6 +128,94 @@ class UpgradeTests(unittest.TestCase):
         tool.install()
         self.assertEqual(path.read_bytes(),reviewed)
 
+    def test_exact_owner_pr58_addon_plus_pr57_worker_passes_readonly(self):
+        # These are the three real source Git blobs the owner just measured.
+        handoff=self.base/'klipper/auto_xy_ratos_handoff_rc16.py'
+        pr58_handoff=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py').read_bytes()
+        addon=self.base/'klipper/auto_xy_postprint_rc16.py'
+        pr58_addon=(ROOT/'src/auto_xy_postprint_rc16_sdreset_rc16.py').read_bytes()
+        self.assertEqual(tool.git_blob(pr58_handoff),
+                         '71cc8cea1655fa0c76c3a32f929519067352f914')
+        self.assertEqual(tool.git_blob(pr58_addon),
+                         'd82cea1b3d8f1273a728b8089bb25298563a5b95')
+        self.assertEqual(tool.git_blob(
+            (self.base/'workers/rc16_postprint_terminal_lab.py').read_bytes()),
+            'bff64e494cf4380bb482f1fe8178986775a12289')
+        handoff.write_bytes(pr58_handoff)
+        addon.write_bytes(pr58_addon)
+        result=tool.check()
+        self.assertEqual(result['status'],'READY_FOR_SUPERVISED_INLINE_UPGRADE')
+        self.assertFalse(result['changes_made'])
+        self.assertEqual(list(self.backups.iterdir()),[])
+        self.assertEqual(addon.read_bytes(),pr58_addon)
+
+    def test_exact_pr58_addon_install_receipt_and_rollback_is_lossless(self):
+        handoff=self.base/'klipper/auto_xy_ratos_handoff_rc16.py'
+        pr58_handoff=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py').read_bytes()
+        addon=self.base/'klipper/auto_xy_postprint_rc16.py'
+        pr58_addon=(ROOT/'src/auto_xy_postprint_rc16_sdreset_rc16.py').read_bytes()
+        handoff.write_bytes(pr58_handoff)
+        addon.write_bytes(pr58_addon)
+        original_priv=self.owner.read_bytes()
+        original_cfg=self.cfg.read_bytes()
+        receipt=tool.install()
+        self.assertEqual(receipt['status'],'NEW_RUNTIME_VERIFIED')
+        self.assertEqual(addon.read_bytes(),
+                         self.new['klipper/auto_xy_postprint_rc16.py'])
+        private=Path(receipt['receipt'])
+        meta=json.loads(private.read_text())
+        entry=meta['files']['klipper/auto_xy_postprint_rc16.py']
+        self.assertEqual(entry['original_blob'],
+                         'd82cea1b3d8f1273a728b8089bb25298563a5b95')
+        self.assertEqual((private/'original_0.py').read_bytes(),pr58_addon)
+        self.assertEqual(tool.rollback(str(private))['status'],
+                         'ORIGINAL_RUNTIME_VERIFIED')
+        self.assertEqual(addon.read_bytes(),pr58_addon)
+        self.assertEqual(handoff.read_bytes(),pr58_handoff)
+        self.assertEqual(self.owner.read_bytes(),original_priv)
+        self.assertEqual(self.cfg.read_bytes(),original_cfg)
+        self.assertEqual(tool.check()['status'],
+                         'READY_FOR_SUPERVISED_INLINE_UPGRADE')
+
+    def test_exact_pr58_addon_failed_restart_restores_pr58_not_v23(self):
+        addon=self.base/'klipper/auto_xy_postprint_rc16.py'
+        pr58=(ROOT/'src/auto_xy_postprint_rc16_sdreset_rc16.py').read_bytes()
+        addon.write_bytes(pr58)
+        calls=[]
+        def restart(old,expect_inline=False):
+            calls.append(expect_inline)
+            if len(calls)==1:
+                raise tool.Refuse('SIMULATED_NEW_RUNTIME_NOT_READY')
+            return {'status':'ORIGINAL_V23_RUNTIME_IDLE_PROTECTED'}
+        with patch.object(tool,'_restart',side_effect=restart):
+            with self.assertRaisesRegex(
+                    tool.Refuse,'INSTALL_FAILED_ORIGINAL_RUNTIME_VERIFIED'):
+                tool.install()
+        self.assertEqual(calls,[True,False])
+        self.assertEqual(addon.read_bytes(),pr58)
+        receipts=list(self.backups.glob('inline-two-files-*/receipt.json'))
+        self.assertEqual(len(receipts),1)
+        doc=json.loads(receipts[0].read_text())
+        self.assertEqual(doc['phase'],'ORIGINAL_RUNTIME_VERIFIED')
+        self.assertEqual(doc['files']['klipper/auto_xy_postprint_rc16.py']['original_blob'],
+                         'd82cea1b3d8f1273a728b8089bb25298563a5b95')
+
+    def test_unknown_addon_or_modified_private_backup_still_refused(self):
+        addon=self.base/'klipper/auto_xy_postprint_rc16.py'
+        addon.write_bytes(b'# owner edited addon')
+        with self.assertRaisesRegex(tool.Refuse,'UNKNOWN_OWNER_EDITED_INSTALLED_SOURCE'):
+            tool.check()
+        self.assertEqual(list(self.backups.iterdir()),[])
+        addon.write_bytes((ROOT/'src/auto_xy_postprint_rc16_sdreset_rc16.py').read_bytes())
+        receipt=tool.install()
+        private=Path(receipt['receipt'])
+        (private/'original_0.py').write_bytes(
+            (ROOT/'src/auto_xy_postprint_rc16.py').read_bytes())
+        with self.assertRaisesRegex(tool.Refuse,'PRIVATE_BACKUP_CORRUPTED'):
+            tool.rollback(str(private))
+        self.assertEqual(addon.read_bytes(),
+                         self.new['klipper/auto_xy_postprint_rc16.py'])
+
     def test_owner_edited_worker_or_handoff_refused_without_writes(self):
         target=self.base/'workers/rc16_postprint_terminal_lab.py'
         target.write_bytes(b'owner custom worker')
