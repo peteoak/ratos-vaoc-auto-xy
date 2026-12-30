@@ -54,6 +54,7 @@ def run_final_only_observation(*,live_evidence,watchdog,observe,
     _require(callable(clock),'Missing trusted monotonic clock')
     baseline=clock()
     result=None
+    observer_recovery=None
     def guard():
         _require(clock()-baseline<=budget_seconds,
                  'Final-only observation exceeded time budget')
@@ -64,6 +65,13 @@ def run_final_only_observation(*,live_evidence,watchdog,observe,
         guard()
         observed=observe(guard)
         _require(isinstance(observed,Mapping),'No camera observer result')
+        if observed.get('status')=='NOT_RUN':
+            observer_recovery={
+                'manual_vaoc_recovery_may_be_required':bool(
+                    observed.get('manual_vaoc_recovery_may_be_required')),
+                'native_vaoc_exit_verified':bool(
+                    observed.get('native_vaoc_exit_verified')),
+            }
         _require(observed.get('status')=='OBSERVED_FINAL_ONLY',
                  str(observed.get('reason') or 'Camera observation not completed'))
         guard()
@@ -85,6 +93,11 @@ def run_final_only_observation(*,live_evidence,watchdog,observe,
             'printer_print_authorized':False,
             'saved_offsets_modified':'UNVERIFIED_AFTER_FAILURE',
         }
+    if observer_recovery is not None and result.get('status')=='NOT_RUN':
+        result.update(observer_recovery)
+        if observer_recovery['manual_vaoc_recovery_may_be_required']:
+            result['reason']=(str(result['reason'])[:160]+
+                '; NATIVE VAOC EXIT NOT VERIFIED — SUPERVISED RECOVERY REQUIRED')
     if report_output is not None:
         try:report_output(result)
         except Exception:
