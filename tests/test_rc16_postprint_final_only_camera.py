@@ -113,7 +113,7 @@ class FinalOnlyCamera(unittest.TestCase):
             read_verified_final_context(self.gate,self.guard)
         self.gate.positions['homed_axes']='xyz'
         self.gate._motor_signature=None
-        with self.assertRaisesRegex(PostPrintCameraRefused,'motor'):
+        with self.assertRaisesRegex(PostPrintCameraRefused,'motion stepper'):
             read_verified_final_context(self.gate,self.guard)
 
     def test_native_active_and_offset_changes_block_before_movement(self):
@@ -176,7 +176,7 @@ class FinalOnlyCamera(unittest.TestCase):
 
     def test_wrong_original_protected_file_never_starts_vaoc(self):
         self.gate.print_stats['filename']='another.gcode'
-        with self.assertRaisesRegex(PostPrintCameraRefused,'original protected'):
+        with self.assertRaisesRegex(PostPrintCameraRefused,'Original protected'):
             read_verified_final_context(self.gate,self.guard)
         self.assertFalse(self.gate.actions)
 
