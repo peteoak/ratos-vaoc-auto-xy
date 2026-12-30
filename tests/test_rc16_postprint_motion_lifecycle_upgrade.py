@@ -132,7 +132,7 @@ class Transaction(unittest.TestCase):
 
     def test_sources_python39_and_installer_does_not_edit_factory(self):
         self.assertTrue(ast.parse(SCRIPT.read_text(),feature_version=(3,9)).body)
-        self.assertEqual(set(self.old),(ADDON,WORKER))
+        self.assertEqual(set(self.old),{ADDON,WORKER})
         self.assertNotIn('printer.cfg',repr(m.SOURCES))
         self.assertNotIn('auto_xy_gate.py',repr(m.SOURCES))
         self.assertNotIn('auto_xy_ratos_handoff_rc16.py',repr(m.SOURCES))
