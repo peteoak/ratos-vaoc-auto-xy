@@ -866,3 +866,20 @@ Added actual native macro read-only Pi status tool `scripts/rc16_postprint_nativ
 Built `scripts/rc16_postprint_final_only_endhook_upgrade.py` **candidate source-only transactional installer**, exact six modules, private 0700 backup/receipt, original absent helpers restored absent, source/blob checks, interactive `sudo systemctl restart klipper`, loaded runtime and default-OFF verification, rollback on failed install and owner edit refusal, no original gate/handoff/worker or RatOS printer.cfg/SAVE_CONFIG changes. This is NOT permission to install physical camera motion; actual printer macro checks and clearance supervision are prerequisites. PR test suite **1143 Python tests, 5 skipped, 0 failures** in `AutoXY RC15 dev5 offline review` run 52719094554 (pending PR merged/review). Separate experimental RC16 development workflow continues to fail, so don't claim all CI green. The last owner-confirmed printer is PR62, new code NOT confirmed installed or physically tested.
 
 Docs: `docs/RC16_POSTPRINT_NATIVE_VAOC_PRINT_CONTEXT_REVIEW.md` and `docs/RC16_POSTPRINT_FINAL_ONLY_END_HOOK_PLAN.md`. Next necessary owner involvement: one read-only loaded RatOS macro risk/ownership diagnostic, then supervised real route test. No actual printer access via GitHub.
+
+## 30 December 2026 — PR #66 MERGED at `618e5d4b57782bcd89a4ce235196f37886eb0bf5`
+
+The offline integrated native RatOS owner END_PRINT PARK optical-check candidate, exact six-module default-OFF transaction installer, owner cancellation and source/nonce watchdogs, source-only final-only classifier/report and read-only actual RatOS macro audit were merged as PR #66. Reviewed PR head `db0bbd0d70eddbb89bb1d4a2c1aa0f96d04137af`. GitHub AutoXY RC15 dev5 offline review workflow run 52719476873 job 163161334182 PASS: **1143 Python tests, 5 skipped, 0 failures**. The separate `.github/workflows/rc16-development.yml` workflow still fails; do not state all workflows green.
+
+**No printer change/install, no camera motion, no hardware tested**. Owner's last confirmed printer is PR62. This candidate is strictly default-OFF for native VAOC motion and its installer is NOT a verified user-ready live-motion release until owner's true RatOS macro context is audited; source SHA does not establish hardware readiness. Critical source finding: RatOS 2.1 `_START_VAOC` explicitly assumes a nonprinting macro context, invokes MAYBE_HOME/offset/IDEX transitions; native END_PRINT itself sets nonprinting macro flag before empty `_USER_END_PRINT_PARK`, then executes M84 for IDEX. Use hook only after proving the actual owner macro ownership, safe travel and state restoration. Owner is responsible for no new prints during future source install and safe finished-part clearance; no exclusive maintenance lock requested.
+
+Next single safe owner action **read-only** (no print/motion/install):
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/618e5d4b57782bcd89a4ce235196f37886eb0bf5/scripts/rc16_postprint_native_macro_readonly.py \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_native_macro_readonly.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_native_macro_readonly.py
+```
+
+After reviewing the actual SHA/risks and END_PRINT hook order and physical part clearance, qualify installation and supervised printing route. The owner should not run `rc16_postprint_final_only_endhook_upgrade.py install` yet: only source install with VAOC default OFF, not a completed live motion printer release. Do not change `native_vaoc_active_print_qualified` merely to bypass safeguards. Production 96px and preprint protected behavior remain unchanged.
