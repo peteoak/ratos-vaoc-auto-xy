@@ -658,6 +658,15 @@ class AutoXYPostprintRC16:
                                         self._prepared['nonce']),
                     'Postprint end-hook token invalid')
             self._selected_live()
+            # Native END_PRINT has already set is_printing_gcode=False.
+            # Recheck it at execution time rather than trusting G-code
+            # file position or an earlier authenticated print marker.
+            require(self.gate.sts('gcode_macro START_PRINT').get(
+                        'is_printing_gcode') is False,
+                    'Native END_PRINT nonprinting state not established')
+            require(self._native_vaoc_active_print_qualified is True,
+                    'End-hook VAOC entry, owner travel and original native '
+                    'macro restore are not yet physically qualified')
             self._done=True
             self._terminal_nonce_verified=True
             report=self.gate.report
