@@ -57,22 +57,23 @@ def main():
     # not the source text, before deciding whether a native hook exists.
     end_text=(config.get('gcode_macro END_PRINT',{}) or {}).get('gcode','')
     if not isinstance(end_text,str):end_text=''
-    terms=('SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False',
-           '_USER_END_PRINT_PARK','_END_PRINT_PARK','M84',
-           'DISABLE_MOTORS')
-    offsets={name:end_text.find(name) for name in terms}
-    hook=offsets['_USER_END_PRINT_PARK']
-    park=offsets['_END_PRINT_PARK']
+    reset='SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False'
+    reset_pos=end_text.find(reset)
+    def macro_line(name):
+        m=re.search(r'(?m)^[ \t]*'+re.escape(name)+r'(?:[ \t]|$)',
+                    end_text)
+        return -1 if m is None else m.start()
+    hook=macro_line('_USER_END_PRINT_PARK')
+    park=macro_line('_END_PRINT_PARK')
     motor_candidates=[
-        (name,offset) for name,offset in offsets.items()
-        if name in ('M84','DISABLE_MOTORS') and
-           offset>=0 and offset>park>=0]
+        (name,macro_line(name)) for name in ('M84','DISABLE_MOTORS')
+        if macro_line(name)>park>=0]
     owner_hook=(config.get('gcode_macro _USER_END_PRINT_PARK',{}) or {}
                ).get('gcode',None)
     end_structure={
         'print_flag_resets_before_hook':
-            offsets[terms[0]]>=0 and hook>=0 and
-            offsets[terms[0]]<hook,
+            reset_pos>=0 and hook>=0 and
+            reset_pos<hook,
         'original_user_hook_called':hook>=0,
         'original_user_hook_empty':
             isinstance(owner_hook,str) and not owner_hook.strip(),
