@@ -137,15 +137,13 @@ class HookTests(unittest.TestCase):
                 self.obj._on_motion_event(event)
                 self.obj.cmd_measure(self.cmd)
                 self.assertFalse(self.obj._end_hook_pending)
-    def test_ratos_hook_chains_original_before_own_guarded_command(self):
-        cfg=(ROOT/'config/auto_xy_postprint_rc16_endhook.cfg').read_text()
-        self.assertIn('[gcode_macro _USER_END_PRINT_PARK]',cfg)
-        self.assertIn('rename_existing: _AUTOXY_ORIGINAL_USER_END_PRINT_PARK',cfg)
-        self.assertLess(cfg.index('_AUTOXY_ORIGINAL_USER_END_PRINT_PARK {rawparams}'),
-                        cfg.index('    AUTOXY_POSTPRINT_END_HOOK'))
-        self.assertNotIn('[gcode_macro END_PRINT]',cfg)
-        self.assertNotIn('M84',cfg)
-        self.assertNotIn('SAVE_VARIABLE',cfg)
+    def test_ratos_empty_original_hook_interceptor_is_used_without_cfg_edits(self):
+        raw=(ROOT/'src/auto_xy_postprint_final_only_end_hook_rc16.py').read_text()
+        self.assertIn('OwnerEndParkInterceptor(',raw)
+        self.assertIn('native_end.install()',raw)
+        self.assertNotIn("register_command('END_PRINT'",raw)
+        self.assertNotIn("register_command('_USER_END_PRINT_PARK'",raw)
+
     def test_python39_and_no_direct_native_end_call(self):
         src=(ROOT/'src/auto_xy_postprint_final_only_end_hook_rc16.py').read_text()
         self.assertTrue(ast.parse(src,feature_version=(3,9)).body)
