@@ -36,14 +36,14 @@ class FinalOnlyCoordinator(unittest.TestCase):
         guard()
         self.actions.append('native_vaoc_end_simulated')
         return deepcopy(self.observation)
-    def run(self,**opts):
+    def execute(self,**opts):
         return run_final_only_observation(
             live_evidence=self.live,watchdog=self.watchdog,
             observe=opts.pop('observe',self.observe),
             monotonic=self.clock,report_output=self.actions.append,
             **opts)
     def test_valid_two_frame_reports_final_only_and_original_end(self):
-        out=self.run()
+        out=self.execute()
         self.assertEqual(out['status'],'FINAL_ALIGNMENT_IN_TOLERANCE')
         self.assertIsNone(out['drift_since_print_start_mm'])
         self.assertFalse(out['saved_offsets_modified'])
@@ -63,12 +63,12 @@ class FinalOnlyCoordinator(unittest.TestCase):
                 self.actions.clear()
                 self.evidence=accepted()
                 self.evidence[key]=value
-                result=self.run()
+                result=self.execute()
                 self.assertEqual(result['status'],'NOT_RUN')
                 self.assertEqual(self.actions[:-1],['watchdog'])
     def test_home_after_model_start_never_reaches_camera(self):
         self.evidence['motion_event_since_model_start']='homing:home_rails_begin'
-        out=self.run()
+        out=self.execute()
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('MODEL_PRINT_MOTOR_OR_HOMING_EVENT',out['reason'])
         self.assertNotIn('native_vaoc_start_simulated',self.actions)
@@ -78,12 +78,12 @@ class FinalOnlyCoordinator(unittest.TestCase):
             self.evidence['motion_event_since_model_start']='stepper_enable:motor_off'
             guard()
             self.fail('Unsafe second camera move was authorized')
-        out=self.run(observe=camera)
+        out=self.execute(observe=camera)
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('MODEL_PRINT_MOTOR_OR_HOMING_EVENT',out['reason'])
     def test_native_vaoc_exit_unknown_never_reports_pass(self):
         self.observation['native_vaoc_exit_verified']=False
-        out=self.run()
+        out=self.execute()
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('NATIVE_VAOC_EXIT_UNVERIFIED',out['reason'])
         self.assertEqual(out['saved_offsets_modified'],
@@ -93,7 +93,7 @@ class FinalOnlyCoordinator(unittest.TestCase):
             res=self.observe(guard)
             self.evidence['same_protected_file']=False
             return res
-        out=self.run(observe=camera)
+        out=self.execute(observe=camera)
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('PROTECTED_FILE_IDENTITY_LOST',out['reason'])
     def test_timeout_and_nan_budget_fail(self):
@@ -101,16 +101,16 @@ class FinalOnlyCoordinator(unittest.TestCase):
         def camera(guard):
             self.time=330.
             guard()
-        out=self.run(observe=camera)
+        out=self.execute(observe=camera)
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('time budget',out['reason'])
         for seconds in (float('nan'),float('inf'),-1.,301.,29.):
             with self.subTest(seconds=seconds):
                 with self.assertRaises(ValueError):
-                    self.run(budget_seconds=seconds)
+                    self.execute(budget_seconds=seconds)
     def test_bad_camera_evidence_cannot_announce_success(self):
         self.observation['camera_capture_evidence'][1]['t1_sha256']='a'*64
-        out=self.run()
+        out=self.execute()
         self.assertEqual(out['status'],'NOT_RUN')
         self.assertIn('REUSED_CAMERA_IMAGE',out['reason'])
         self.assertIsNone(out['drift_since_print_start_mm'])
