@@ -77,6 +77,7 @@ class Integration(unittest.TestCase):
         x._start_epoch=None
         x._start_report=None
         x._terminal_nonce_verified=False
+        x._native_vaoc_active_print_qualified=True
         x._last_result=None
         x._prepared={'filename':NAME,'sha':SHA,'nonce':TOKEN}
         x._registered=True
@@ -119,6 +120,14 @@ class Integration(unittest.TestCase):
         self.assertTrue(self.gate._vision_session_invalid)
         self.assertEqual(self.cmd.messages,['Final XY +/- .01 mm'])
         self.x.gcode.run_script_from_command.assert_not_called()
+
+    def test_unqualified_native_vaoc_must_refuse_without_motion(self):
+        self.x._native_vaoc_active_print_qualified=False
+        with patch.object(addon,'run_final_only_observation') as observation:
+            self.x.cmd_measure(self.cmd)
+        observation.assert_not_called()
+        self.assertEqual(self.x._last_result['status'],'NOT_RUN')
+        self.assertIn('not yet qualified',self.x._last_result['reason'])
 
     def test_after_model_marker_rehome_or_motor_off_refuses(self):
         for event in ('homing:home_rails_begin',
