@@ -110,6 +110,6 @@
     "scripts/rc16_postprint_native_macro_readonly.py": "6f96c5f50743d19473063a38c1119a645e775fb6",
     "src/auto_xy_postprint_final_only_end_hook_rc16.py": "7cfcef7f9f732cc59eca7e67c725845dd5fa9e8b",
     "src/auto_xy_postprint_user_end_hook_rc16.py": "e752378fb7712c05398cb7413618355e03e894eb",
-    "scripts/rc16_postprint_final_only_endhook_upgrade.py": "be669c31664e9472929a39aebbfd6f997e97395c"
+    "scripts/rc16_postprint_final_only_endhook_upgrade.py": "896ba9652ace1a83586d596b07fdbb27c3701e58"
   }
 }
