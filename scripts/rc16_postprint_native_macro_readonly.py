@@ -53,6 +53,35 @@ def main():
             'sha256_prefix':hashlib.sha256(code.encode('utf8')).hexdigest()[:20],
             'risk':risks
         }
+    # RatOS owners can override END_PRINT. Report only call order facts,
+    # not the source text, before deciding whether a native hook exists.
+    end_text=(config.get('gcode_macro END_PRINT',{}) or {}).get('gcode','')
+    if not isinstance(end_text,str):end_text=''
+    terms=('SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False',
+           '_USER_END_PRINT_PARK','_END_PRINT_PARK','M84',
+           'DISABLE_MOTORS')
+    offsets={name:end_text.find(name) for name in terms}
+    hook=offsets['_USER_END_PRINT_PARK']
+    park=offsets['_END_PRINT_PARK']
+    motor_candidates=[
+        (name,offset) for name,offset in offsets.items()
+        if name in ('M84','DISABLE_MOTORS') and
+           offset>=0 and offset>park>=0]
+    owner_hook=(config.get('gcode_macro _USER_END_PRINT_PARK',{}) or {}
+               ).get('gcode',None)
+    end_structure={
+        'print_flag_resets_before_hook':
+            offsets[terms[0]]>=0 and hook>=0 and
+            offsets[terms[0]]<hook,
+        'original_user_hook_called':hook>=0,
+        'original_user_hook_empty':
+            isinstance(owner_hook,str) and not owner_hook.strip(),
+        'native_park_called_after_user_hook':park>hook>=0,
+        'motors_off_after_user_hook_and_park':bool(motor_candidates),
+        'motor_off_tokens_after_park':sorted(x[0] for x in motor_candidates),
+        'owner_macro_is_standard_ratos_source':False,
+        'source_text_exposed':False,
+    }
     starter=records.get('_START_VAOC',{})
     risk=starter.get('risk') or {}
     risky=any(risk.get(k,False) for k in (
@@ -69,6 +98,7 @@ def main():
         'printer_actions_sent':False,
         'files_or_offsets_modified':False,
         'macros':records,
+        'end_print_macro_structure':end_structure,
         'next_action':'REVIEW_NATIVE_VAOC_MACRO_AND_NONPRINTING_CONSTRAINTS'
     }
     print(json.dumps(report,indent=2,sort_keys=True))
