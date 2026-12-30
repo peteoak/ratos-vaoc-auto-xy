@@ -279,7 +279,7 @@ def _old():
          in HANDOFF_BLOBS,'PROTECTED_HANDOFF_SOURCE_NOT_REVIEWED')
     _check_dir(BASE/'workers')
     _check_dir(BASE/'klipper')
-     found={}
+    found={}
     for source,dest,old,new in SOURCES:
         data,mode=read(BASE/dest)
         current=git_blob(data)
