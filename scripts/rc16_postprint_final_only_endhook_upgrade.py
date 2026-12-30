@@ -158,15 +158,22 @@ def live(expect_new=False):
     need(isinstance(hook,str) and not hook.strip(),
          'NONEMPTY_OWNER_END_PRINT_HOOK_REFUSED')
     end=cfg['gcode_macro END_PRINT'].get('gcode','')
+    hook_match=re.search(
+        r'(?m)^[ \t]*_USER_END_PRINT_PARK(?:[ \t]|$)',end)
+        if isinstance(end,str) else None
+    park_match=re.search(
+        r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end)
+        if isinstance(end,str) else None
+    # Upstream RatOS has a conditional non-IDEX M84 BEFORE the IDEX M84.
+    # Prove specifically the IDEX motor-off AFTER native park, not the
+    # first lexical M84 inside another Jinja branch.
+    motor_after=re.search(r'(?m)^[ \t]*M84[ \t]*$',end[park_match.end():]) \
+        if park_match else None
     need(isinstance(end,str) and
-         'SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False' in end and
-         re.search(r'(?m)^[ \t]*_USER_END_PRINT_PARK(?:[ \t]|$)',end)
-         and re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end)
-         and re.search(r'(?m)^[ \t]*M84[ \t]*$',end)
-         and end.index('_USER_END_PRINT_PARK') <
-             re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end).start()
-         and re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end).start() <
-             re.search(r'(?m)^[ \t]*M84[ \t]*$',end).start(),
+         'SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False' in end
+         and hook_match is not None and park_match is not None
+         and hook_match.start()<park_match.start()
+         and motor_after is not None,
          'NATIVE_END_PRINT_PHASE_ORDER_NOT_REVIEWED')
     hand=status['auto_xy_ratos_handoff_rc16']
     need(all(hand.get(k) is True for k in (
