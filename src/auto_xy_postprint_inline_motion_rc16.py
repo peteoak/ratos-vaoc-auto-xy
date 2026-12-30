@@ -281,7 +281,9 @@ class AutoXYPostprintRC16:
         if not (self._prepared is not None and isinstance(session,dict)
                 and session.get('filename')==self._prepared['filename']):
             return
-        if session.get('phase')!='FINISHING':
+        if session.get('phase') not in (
+                'AUTO_VERIFIED','MANUAL_AUTHORIZED','GUARD_CONSUMED',
+                'FINISHING'):
             return
         reason={'event':event,'phase':session.get('phase'),
                 'printing_began':bool(self._printing_began)}
@@ -300,8 +302,18 @@ class AutoXYPostprintRC16:
         count=0
         previous=b''
         offset=0
+        # Do not scan an entire potentially 512-MB printed file on the
+        # Klipper reactor when the start marker is near the original
+        # six-gate prefix. The authenticated worker proves uniqueness
+        # across the entire SHA-validated file; this is a fast prefix
+        # position check, not another digest pass.
+        max_prefix=32*1024*1024
         with path.open('rb') as f:
             for line in f:
+                require(len(line)<=2*1024*1024,
+                        'Oversized protected print header line')
+                require(offset+len(line)<=max_prefix,
+                        'Protected print-start marker beyond safe prefix')
                 plain=line.split(b';',1)[0].strip()
                 token=plain.split(None,1)[0].upper() if plain else b''
                 if token==b'AUTOXY_PRINT_FINISH':
@@ -318,6 +330,8 @@ class AutoXYPostprintRC16:
                 if plain:
                     previous=plain
                 offset+=len(line)
+                if marker_offset is not None:
+                    break
         require(count==1 and finish_count==1 and marker_offset is not None,
                 'Missing unique authenticated model-printing boundary')
         return marker_offset
