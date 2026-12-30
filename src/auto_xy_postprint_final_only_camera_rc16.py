@@ -315,6 +315,7 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
         gate.save_report()
         result={
             "status":"OBSERVED_FINAL_ONLY",
+            "native_vaoc_exit_verified":exited,
             "readings_xy_mm":readings,
             "camera_capture_evidence":evidence,
             "measurement_type":"ABSOLUTE_FINAL_NOZZLE_XY",
