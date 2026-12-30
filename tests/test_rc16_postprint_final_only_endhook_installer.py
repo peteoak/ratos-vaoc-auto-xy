@@ -215,6 +215,13 @@ RESTORE_GCODE_STATE NAME=end_print_state
         self.cfg['gcode_macro END_PRINT']['gcode']=s
         self.assertEqual(m.live(expect_new=False)['status'],
                          'ORIGINAL_PR62_IDLE_GUARDED')
+    def test_owner_custom_endprint_disable_motors_after_native_hook_allowed(self):
+        code=self.cfg['gcode_macro END_PRINT']['gcode']
+        self.cfg['gcode_macro END_PRINT']['gcode']=code.replace(
+            '    M84', '    DISABLE_MOTORS')
+        self.assertEqual(m.live(expect_new=False)['status'],
+                         'ORIGINAL_PR62_IDLE_GUARDED')
+
     def test_owner_nonempty_hook_and_changed_native_order_refuse(self):
         self.cfg['gcode_macro _USER_END_PRINT_PARK']['gcode']='M118 user!'
         with self.assertRaisesRegex(m.Refuse,'NONEMPTY_OWNER_END_PRINT_HOOK'):
