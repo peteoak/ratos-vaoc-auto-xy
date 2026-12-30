@@ -145,5 +145,101 @@ class Installer(unittest.TestCase):
         self.assertNotIn('auto_xy_gate.py',repr(m.SOURCES))
         self.assertNotIn('auto_xy_ratos_handoff_rc16.py',repr(m.SOURCES))
         self.assertNotIn('rc16_postprint_terminal_lab.py',repr(m.SOURCES))
+class LoadedRatOSMacroReview(unittest.TestCase):
+    def setUp(self):
+        end="""SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False
+_USER_END_PRINT_BEFORE_HEATERS_OFF
+TURN_OFF_HEATERS
+_END_PRINT_AFTER_HEATERS_OFF
+_USER_END_PRINT_PARK
+_END_PRINT_PARK
+{% if printer['dual_carriage'] is not defined %}
+    M84
+{% endif %}
+RESTORE_GCODE_STATE NAME=end_print_state
+{% if printer['dual_carriage'] is defined %}
+    M84
+{% endif %}
+"""
+        # The real RatOS source contains both non-IDEX and IDEX M84;
+        # only IDEX motor disable AFTER native END_PRINT park is relevant.
+        self.cfg={name:{} for name in (
+            'auto_xy_gate','auto_xy_ratos_handoff_rc16',
+            'auto_xy_postprint_rc16','gcode_macro START_PRINT',
+            'gcode_macro _VAOC_START','gcode_macro _START_VAOC',
+            'gcode_macro _VAOC_END','gcode_macro _VAOC_LOAD_TOOL',
+            'gcode_macro _VAOC_MOVE')}
+        self.cfg['gcode_macro END_PRINT']={'gcode':end}
+        self.cfg['gcode_macro _USER_END_PRINT_PARK']={'gcode':''}
+        self.cfg['heater_bed']={'control':'pid'}
+        self.status={
+            'configfile':{'config':self.cfg},
+            'print_stats':{'state':'complete'},
+            'virtual_sdcard':{'is_active':False,'file_path':'previous.gcode'},
+            'gcode_macro _VAOC':{'is_started':False},
+            'auto_xy_ratos_handoff_rc16':{
+                'enabled':True,'armed':True,'busy':False,
+                'sd_api_guarded':True,'resume_api_guarded':True},
+            'save_variables':{'variables':{
+                'auto_xy_v2_fault':0,'auto_xy_v2_in_progress':0}}}
+        self.post={
+            'enabled':True,'hook_installed':True,
+            'cancel_entry_guard_healthy':True,
+            'next_print_armed':False,
+            'active_postprint_session':False,
+            'owner_mechanical_clearance_ack':False,
+            'replaces_end_print':False,'replaces_finish_gate':False,
+            'terminal_position_proof':'SIGNED_INLINE_ANCHOR_V2',
+            'printing_start_marker':'AUTHENTICATED_PRINTING_BEGAN_V1',
+            'postprint_measurement_type':'ABSOLUTE_FINAL_XY_V1',
+            'original_end_hook_registered':True,
+            'native_vaoc_active_print_qualified':False,
+        }
+        def get(path):
+            if path=='/printer/info':return {'state':'ready'}
+            if path.endswith('?auto_xy_postprint_rc16'):
+                return {'status':{'auto_xy_postprint_rc16':self.post}}
+            return {'status':self.status}
+        self.patch=patch.object(m,'moon',side_effect=get)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+    def test_original_and_new_runtime_are_idle_and_native_end_unchanged(self):
+        self.assertEqual(m.live(expect_new=False)['status'],
+                         'ORIGINAL_PR62_IDLE_GUARDED')
+        self.assertEqual(m.live(expect_new=True)['status'],
+                         'FINAL_ONLY_NATIVE_HOOK_IDLE_GUARDED')
+    def test_original_nonidex_M84_before_idex_does_not_confuse_order(self):
+        s=self.cfg['gcode_macro END_PRINT']['gcode']
+        s=s.replace('_USER_END_PRINT_PARK',
+                    'M84\n_USER_END_PRINT_PARK')
+        self.cfg['gcode_macro END_PRINT']['gcode']=s
+        self.assertEqual(m.live(expect_new=False)['status'],
+                         'ORIGINAL_PR62_IDLE_GUARDED')
+    def test_owner_nonempty_hook_and_changed_native_order_refuse(self):
+        self.cfg['gcode_macro _USER_END_PRINT_PARK']['gcode']='M118 user!'
+        with self.assertRaisesRegex(m.Refuse,'NONEMPTY_OWNER_END_PRINT_HOOK'):
+            m.live()
+        self.cfg['gcode_macro _USER_END_PRINT_PARK']['gcode']=''
+        self.cfg['gcode_macro END_PRINT']['gcode'] = (
+            'SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False\n'
+            'M84\n_USER_END_PRINT_PARK\n_END_PRINT_PARK\n')
+        with self.assertRaisesRegex(m.Refuse,'NATIVE_END_PRINT_PHASE_ORDER'):
+            m.live()
+    def test_active_paused_print_or_armed_next_refused(self):
+        for status in ('printing','paused','error'):
+            self.status['print_stats']['state']=status
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(m.Refuse,'PRINT_NOT_SAFELY_IDLE'):
+                    m.live()
+        self.status['print_stats']['state']='complete'
+        self.post['next_print_armed']=True
+        with self.assertRaisesRegex(m.Refuse,'ORIGINAL_POSTPRINT_RUNTIME_NOT_IDLE'):
+            m.live()
+    def test_new_runtime_must_explicitly_remain_default_off(self):
+        self.post['native_vaoc_active_print_qualified']=True
+        with self.assertRaisesRegex(m.Refuse,
+                                    'NEW_HOOK_RUNTIME_OR_DEFAULT_OFF_NOT_VERIFIED'):
+            m.live(expect_new=True)
+
 if __name__=='__main__':
     unittest.main()
