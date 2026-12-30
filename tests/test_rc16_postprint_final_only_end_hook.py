@@ -60,6 +60,7 @@ class HookTests(unittest.TestCase):
         x.gate=self.gate
         x._handoff=SimpleNamespace(busy=False)
         x._cancel=SimpleNamespace(healthy=lambda:True)
+        x._end_hook=SimpleNamespace(healthy=lambda:True)
         x._cancelled=False;x._owner_off=False;x._in_measure=False
         x._done=False;x._printing_began=True
         x._motion_invalid=True
