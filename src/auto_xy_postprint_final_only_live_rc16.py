@@ -38,6 +38,13 @@ class AutoXYPostprintRC16:
         self.gcode=self.printer.lookup_object('gcode')
         self.reactor=self.printer.get_reactor()
         self.enabled=config.getboolean('enabled',False)
+        # RatOS 2.1 native _START_VAOC explicitly assumes a non-printing
+        # context and can MAYBE_HOME, clear G-code offsets and change IDEX.
+        # The owner must independently qualify the installed macro profile
+        # and completed-part clearance before enabling active-print VAOC.
+        # Default OFF, including after a code-only upgrade.
+        self._native_vaoc_active_print_qualified=config.getboolean(
+            'native_vaoc_active_print_qualified',False)
         self.max_end_seconds=config.getfloat('max_end_seconds',300.,
                                              minval=60.,maxval=300.)
         self.cooling_wait_seconds=config.getfloat('cooling_wait_seconds',220.,
@@ -130,6 +137,8 @@ class AutoXYPostprintRC16:
             'terminal_position_proof':'SIGNED_INLINE_ANCHOR_V2',
             'printing_start_marker':'AUTHENTICATED_PRINTING_BEGAN_V1',
             'postprint_measurement_type':'ABSOLUTE_FINAL_XY_V1',
+            'native_vaoc_active_print_qualified':bool(
+                self._native_vaoc_active_print_qualified),
             'printing_began':bool(self._printing_began),
             'startup_motion_event':None if self._startup_event is None
                                    else self._startup_event.get('event'),
@@ -615,6 +624,9 @@ class AutoXYPostprintRC16:
             require(isinstance(token,str) and self._prepared is not None
                     and hmac.compare_digest(token,self._prepared['nonce']),
                     'Untrusted final-only terminal nonce')
+            require(self._native_vaoc_active_print_qualified is True,
+                    'Active-print native VAOC macro compatibility and safe '
+                    'finished-part travel not yet qualified; no motion')
             self._done=True
             self._terminal_nonce_verified=True
             report=self.gate.report
