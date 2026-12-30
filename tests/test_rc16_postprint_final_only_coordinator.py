@@ -88,6 +88,18 @@ class FinalOnlyCoordinator(unittest.TestCase):
         self.assertIn('NATIVE_VAOC_EXIT_UNVERIFIED',out['reason'])
         self.assertEqual(out['saved_offsets_modified'],
                          'UNVERIFIED_AFTER_FAILURE')
+    def test_unknown_native_vaoc_exit_is_reported_as_high_severity(self):
+        def failed_observer(guard):
+            guard()
+            return {'status':'NOT_RUN','reason':'Native macro interrupted',
+                    'manual_vaoc_recovery_may_be_required':True,
+                    'native_vaoc_exit_verified':False}
+        out=self.execute(observe=failed_observer)
+        self.assertEqual(out['status'],'NOT_RUN')
+        self.assertTrue(out['manual_vaoc_recovery_may_be_required'])
+        self.assertFalse(out['native_vaoc_exit_verified'])
+        self.assertIn('SUPERVISED RECOVERY REQUIRED',out['reason'])
+
     def test_late_file_swap_after_two_frames_cannot_pass(self):
         def camera(guard):
             res=self.observe(guard)
