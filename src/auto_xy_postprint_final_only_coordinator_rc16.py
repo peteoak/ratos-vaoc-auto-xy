@@ -7,7 +7,7 @@ owner-clearance facts; never supply these from raw user G-code parameters.
 
 Only if every independent check passes may this coordinator CALL its supplied
 native-camera adapter. It never invokes END_PRINT, rehomes, enables motors,
-changes nozzle offsets, issues M24, or modifies print authorization. Expected
+changes nozzle offsets, resumes virtual SD, or modifies print authorization. Expected
 diagnostic faults produce NOT_RUN, with ORIGINAL RatOS END_PRINT still next in
 the generated file. Klipper emergency shutdown is not swallowed here.
 """
