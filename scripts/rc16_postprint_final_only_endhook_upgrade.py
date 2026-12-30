@@ -158,12 +158,12 @@ def live(expect_new=False):
     need(isinstance(hook,str) and not hook.strip(),
          'NONEMPTY_OWNER_END_PRINT_HOOK_REFUSED')
     end=cfg['gcode_macro END_PRINT'].get('gcode','')
-    hook_match=re.search(
+    hook_match=(re.search(
         r'(?m)^[ \t]*_USER_END_PRINT_PARK(?:[ \t]|$)',end)
-        if isinstance(end,str) else None
-    park_match=re.search(
+        if isinstance(end,str) else None)
+    park_match=(re.search(
         r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end)
-        if isinstance(end,str) else None
+        if isinstance(end,str) else None)
     # Upstream RatOS has a conditional non-IDEX M84 BEFORE the IDEX M84.
     # Prove specifically the IDEX motor-off AFTER native park, not the
     # first lexical M84 inside another Jinja branch.
