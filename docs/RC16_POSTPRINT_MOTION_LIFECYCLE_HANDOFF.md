@@ -27,3 +27,55 @@ Read-only preflight requires verified loaded PR61 inline addon, original SD/resu
 `tests/test_rc16_postprint_inline_motion_lifecycle.py` covers valid two signed marker insertions, original END_PRINT/M73, normal PREPARING homing, real after-calibration startup event latching and precise reporting, poststart rehome, duplicate marker, wrong nonce, too-early console command, owner file tamper and Python3.9 syntax. `tests/test_rc16_postprint_inline_lifecycle_external_worker.py` runs the actual external Python file worker in isolated tempdir, exercises generated registry hash+ordered two markers and unsafe tail refusal. `tests/test_rc16_postprint_motion_lifecycle_upgrade.py` uses reviewed Git source bytes in disposable filesystem with fake Moonraker/sudo/systemd to verify exact two-file atomic install, private source backup/rollback and recovery after failed restart, unknown owner edits and corrupt private backup refusal, native END_PRINT and offsets untouched, active/paused refusal and verified new loaded runtime identity.
 
 **These are automated offline tests only**. Final merge/release commands require passing reviewed CI. After on-printer installation, the next owner trial remains supervised and collision-safe. If it reports a genuine postcalibration motor disable/rehome during RatOS startup, the correct subsequent work is to review that exact event with the owner and possibly add an opt-in fresh pre-model camera baseline, not suppress protection. Until then, POSTPRINT is diagnostic-only, not commissioned.
+## 30 December 2026 — PR #62 MERGED, single owner-supervised source-pinned 2-file upgrade
+
+Reviewed branch head `015585e5da3352be846f6525373a75098e1740f0` passed **1064 offline automated Python tests, 5 skipped, zero failures** in GitHub AutoXY RC15 dev5 offline review run 52653387422, job 162943848758. Separate historical `.github/workflows/rc16-development.yml` remains failing; do not claim all workflows green. PR #62 merged via a TRUE merge at immutable main Git SHA `7687792139ff81af87fa3d64f90e23bbb9e0bccb`, retaining immutable source candidate commit `2a2d0a44c02dd5f8b96dc91628207be42facd0d2` (reviewed Git blobs `07f1a4e7ce3b410f91cfbee54fac1f77bd1ddc12` postprint optional addon, `93929e2db9a7974612db673ac65fbfad27f8390b` low-priority worker). Installer Git blob `367a4612ff6b0a59f9fb5c6e670b6e2aa2d9446d`. No owner printer source has been changed by this merge; no real camera postprint measurement yet.
+
+### 1. Owner state and READ-ONLY download/check
+
+The prior 14:03 print finished normally with original RatOS END_PRINT but skipped optical diagnostic. Ensure physical printer is now idle, all heater targets OFF, no selected print active/paused, original handoff healthy and optional NEXT OFF. If still armed, send normal Mainsail `AUTO_XY_POSTPRINT_NEXT_OFF` (not G-code bypass, SD reset, raw END_PRINT or manual nonce).
+
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/7687792139ff81af87fa3d64f90e23bbb9e0bccb/scripts/rc16_postprint_motion_lifecycle_upgrade.py \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_motion_lifecycle_upgrade.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_motion_lifecycle_upgrade.py check
+```
+
+Expected `READY_FOR_SUPERVISED_MOTION_LIFECYCLE_FIX`, `files=2`, `runtime=SIGNED_TERMINAL_RUNTIME_IDLE_PROTECTED`, read-only no change. The installer recognises ONLY currently reviewed PR61 addon+PR59 inline worker old Git blobs and approved v2.3 or PR58 handoff. If refused, do not bypass or run install; preserve exact reason.
+
+### 2. One supervised install, only after successful READ-ONLY check
+
+Owner maintains no new prints and physical idle during whole source backup, replacement, Klipper restart and runtime verification; interactive SSH sudo password support required.
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_motion_lifecycle_upgrade.py install \
+  --ack-idle-maintenance-window
+```
+
+Expected `NEW_RUNTIME_VERIFIED`, `source_state=POST_START_LIFECYCLE_SOURCES_VERIFIED`, a private exact `inline-motion-two-files-.../receipt.json` location. Two source files only; no changes to printer.cfg, original RatOS END_PRINT, protected handoff, saved nozzle XY/Z offsets, camera or calibration. Uses interactive `sudo -v` BEFORE sources are modified and exact `sudo systemctl restart klipper` password prompt (not sudo -n), then confirms a NEW stable Klipper service generation and original SD/resume/cancel/heater PID guards. An install source/runtime pass is NOT a physical camera alignment pass.
+
+### 3. Read-only post-install status
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_motion_lifecycle_upgrade.py status
+```
+
+Expected `MOTION_LIFECYCLE_ALREADY_PRESENT` and `runtime=POST_START_LIFECYCLE_IDLE_PROTECTED` with live `printing_start_marker=AUTHENTICATED_PRINTING_BEGAN_V1`, while NEXT OFF. If any gate refused, no new print.
+
+### 4. Exact receipt rollback only on actual recovery need
+
+Inspect receipt and returned phase first: automatic rollback may have already restored both sources. When exact manual rollback is necessary with owner-confirmed physical idle, use the ACTUAL receipt path emitted on installation:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_motion_lifecycle_upgrade.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/inline-motion-two-files-ACTUAL/receipt.json
+```
+
+Replace the placeholder with the REAL private directory; do not use old PR59/PR61 receipts. Rollback restores exact previous PR61 addon and PR59 inline worker, original protected handoff and all printer settings untouched. `--ack-offline-recovery` is reserved only for Klipper unavailable and independent owner proof of physical idle, not known active/paused/error print.
+
+### 5. One future supervised physical diagnostic if new sources installed
+
+The new authenticated print-began G-code marker runs after the sixth protected AutoXY gate; the source records exact `startup_motion_event` vs `poststart_motion_event` and preserves real after-calibration homing/stepper disabling as optical NOT_RUN. Choose a low-profile independent 2-tool print with owner-verified camera travel clearance, opt in once with the existing Mainsail NEXT_ON macro, then start normally. The Mainsail console should show either a valid two-reading alignment result OR a **specific** event reason. A genuine after-calibration motor disable/rehome requires a fresh before-model camera reference/engineering review; the release does not suppress that event or guarantee a successful postprint measurement. Actual hardware measurement remains UNVERIFIED.
