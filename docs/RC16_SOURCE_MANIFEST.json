@@ -104,6 +104,6 @@
     "scripts/rc16_postprint_motion_lifecycle_upgrade.py": "367a4612ff6b0a59f9fb5c6e670b6e2aa2d9446d",
     "src/auto_xy_postprint_final_only_camera_rc16.py": "30c14b7936d11075dc29ac81213e928c0b45b8bb",
     "src/auto_xy_postprint_final_only_report_rc16.py": "28eb31a987d0a725715d0fb8d08949a565977707",
-    "src/auto_xy_postprint_final_only_coordinator_rc16.py": "cf1301fb2532eb5f421764da26eb5600e3d1822e"
+    "src/auto_xy_postprint_final_only_coordinator_rc16.py": "d88772176c6aa3bd6a6b74efd8a650d85b2d52f2"
   }
 }
