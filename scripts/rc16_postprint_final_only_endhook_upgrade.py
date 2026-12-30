@@ -24,7 +24,7 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 REPO='peteoak/ratos-vaoc-auto-xy'
-REV='f9734d0dd4b392b1a0adf0586760e378c3ec138b'
+REV='d031e4a54289d2c06752891143866a26b371b3af'
 BASE=Path('/home/pi/auto_xy')
 BACKUPS=Path('/home/pi/AutoXY_Postprint_RC16_Backups')
 MOONRAKER='http://127.0.0.1:7125'
@@ -162,8 +162,9 @@ def live(expect_new=False):
          '_USER_END_PRINT_PARK' in end and
          '_END_PRINT_PARK' in end and
          'M84' in end and
-         end.index('_USER_END_PRINT_PARK')<end.index('_END_PRINT_PARK')
-         and end.index('_END_PRINT_PARK')<end.index('M84'),
+         end.index('_USER_END_PRINT_PARK')<
+             end.index('\n\t_END_PRINT_PARK')
+         and end.index('\n\t_END_PRINT_PARK')<end.index('M84'),
          'NATIVE_END_PRINT_PHASE_ORDER_NOT_REVIEWED')
     hand=status['auto_xy_ratos_handoff_rc16']
     need(all(hand.get(k) is True for k in (
