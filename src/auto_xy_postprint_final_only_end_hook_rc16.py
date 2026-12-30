@@ -19,6 +19,7 @@ if _SOURCE_DIR not in sys.path:
     sys.path.insert(0,_SOURCE_DIR)
 from auto_xy_postprint_rc16_supervised import PostPrintSession
 from auto_xy_postprint_cancel_interceptor_rc16_lab import CancelIntentInterceptor
+from auto_xy_postprint_user_end_hook_rc16 import OwnerEndParkInterceptor
 from auto_xy_postprint_final_only_camera_rc16 import execute_final_only_postprint_measurements
 from auto_xy_postprint_final_only_coordinator_rc16 import run_final_only_observation
 
@@ -54,6 +55,7 @@ class AutoXYPostprintRC16:
         self._handoff=None
         self._prepared=None
         self._cancel=None
+        self._end_hook=None
         self._cancelled=False
         self._owner_off=False
         self._in_measure=False
@@ -120,15 +122,25 @@ class AutoXYPostprintRC16:
         # Keep ONLY the early cancel watcher, not any END_PRINT, PARK or
         # AutoXY print-start FINISH_GATE interception.
         interposer=CancelIntentInterceptor(self.gcode,self._cancel_requested)
+        native_end=OwnerEndParkInterceptor(
+            self.gcode,self.printer,self.cmd_end_hook)
         try:
             interposer.install()
-            require(interposer.healthy(),'Cancel safety guard unavailable')
+            require(interposer.healthy(),
+                    'Cancel safety guard unavailable')
+            native_end.install()
+            require(native_end.healthy(),
+                    'Original empty RatOS user END_PRINT park hook unavailable')
             self._cancel=interposer
+            self._end_hook=native_end
             self._registered=True
             self._ready_phase='INLINE_COMMAND_ARMED'
         except Exception:
+            try:native_end.uninstall()
+            except Exception:logging.exception('End hook restoration failed')
             try:interposer.uninstall()
-            finally:self._ready_phase='CANCEL_GUARD_REFUSED'
+            except Exception:logging.exception('Cancel hook restoration failed')
+            self._ready_phase='NATIVE_END_HOOK_REFUSED'
             raise
 
     def get_status(self,eventtime):
@@ -143,7 +155,8 @@ class AutoXYPostprintRC16:
             'postprint_measurement_type':'ABSOLUTE_FINAL_XY_V1',
             'native_vaoc_active_print_qualified':bool(
                 self._native_vaoc_active_print_qualified),
-            'original_end_hook_registered':bool(self._registered),
+            'original_end_hook_registered':bool(
+                self._end_hook and self._end_hook.healthy()),
             'end_hook_pending':bool(self._end_hook_pending),
             'printing_began':bool(self._printing_began),
             'startup_motion_event':None if self._startup_event is None
@@ -516,7 +529,8 @@ class AutoXYPostprintRC16:
         require(self._in_measure and self._printing_began and self._done,
                 'Final-only diagnostic not in authenticated end section')
         require(not self._cancelled and not self._owner_off and
-                self._cancel is not None and self._cancel.healthy(),
+                self._cancel is not None and self._cancel.healthy() and
+                self._end_hook is not None and self._end_hook.healthy(),
                 'Cancel or owner OFF invalidated final-only observation')
         require(self._poststart_event is None,
                 'Post-model motor/homing event invalidated final-only alignment: '
