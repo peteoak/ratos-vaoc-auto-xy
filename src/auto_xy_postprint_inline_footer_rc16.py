@@ -124,6 +124,7 @@ class AutoXYPostprintRC16:
             'hook_installed':bool(self._registered),
             'ready_phase':self._ready_phase,
             'inline_command_registered':bool(self._registered),
+            'terminal_position_proof':'SIGNED_INLINE_ANCHOR_V2',
             'replaces_end_print':False,
             'replaces_finish_gate':False,
             'next_print_armed':bool(state['next_print_armed']),
