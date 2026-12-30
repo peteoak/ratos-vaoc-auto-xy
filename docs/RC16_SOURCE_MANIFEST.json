@@ -105,7 +105,7 @@
     "src/auto_xy_postprint_final_only_camera_rc16.py": "30c14b7936d11075dc29ac81213e928c0b45b8bb",
     "src/auto_xy_postprint_final_only_report_rc16.py": "28eb31a987d0a725715d0fb8d08949a565977707",
     "src/auto_xy_postprint_final_only_coordinator_rc16.py": "8ca77fac191ab3733110aa45c09c427242664f3d",
-    "src/auto_xy_postprint_final_only_live_rc16.py": "901d386c68ba123a867784545be07bfba1901f11",
+    "src/auto_xy_postprint_final_only_live_rc16.py": "0f727cb2e93ea8edbb14279302c4cd8bb5c1fd9e",
     "src/auto_xy_postprint_native_macro_audit_rc16.py": "f18ca59dc0b2f099731415226509f544315e9cc8",
     "scripts/rc16_postprint_native_macro_readonly.py": "59f3b193158bb492b4733e889a679ef166f8692f"
   }
