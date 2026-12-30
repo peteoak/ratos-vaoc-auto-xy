@@ -167,8 +167,9 @@ def live(expect_new=False):
     # Upstream RatOS has a conditional non-IDEX M84 BEFORE the IDEX M84.
     # Prove specifically the IDEX motor-off AFTER native park, not the
     # first lexical M84 inside another Jinja branch.
-    motor_after=re.search(r'(?m)^[ \t]*(?:M84|DISABLE_MOTORS)[ \t]*
-        if park_match else None
+    motor_after=(re.search(
+        r'(?m)^[ \t]*(?:M84|DISABLE_MOTORS)[ \t]*$',
+        end[park_match.end():]) if park_match else None)
     need(isinstance(end,str) and
          'SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False' in end
          and hook_match is not None and park_match is not None
