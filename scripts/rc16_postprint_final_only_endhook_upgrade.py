@@ -160,10 +160,13 @@ def live(expect_new=False):
     end=cfg['gcode_macro END_PRINT'].get('gcode','')
     need(isinstance(end,str) and
          'SET_GCODE_VARIABLE MACRO=START_PRINT VARIABLE=is_printing_gcode VALUE=False' in end and
-         '_USER_END_PRINT_PARK' in end and
-         '_END_PRINT_PARK' in end and
-         'M84' in end and
-         re.search(r'(?m)^\s*_USER_END_PRINT_PARK\b[^\n]*
+         re.search(r'(?m)^[ \t]*_USER_END_PRINT_PARK(?:[ \t]|$)',end)
+         and re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end)
+         and re.search(r'(?m)^[ \t]*M84[ \t]*$',end)
+         and end.index('_USER_END_PRINT_PARK') <
+             re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end).start()
+         and re.search(r'(?m)^[ \t]*_END_PRINT_PARK[ \t]*$',end).start() <
+             re.search(r'(?m)^[ \t]*M84[ \t]*$',end).start(),
          'NATIVE_END_PRINT_PHASE_ORDER_NOT_REVIEWED')
     hand=status['auto_xy_ratos_handoff_rc16']
     need(all(hand.get(k) is True for k in (
