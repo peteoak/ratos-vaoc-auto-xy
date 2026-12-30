@@ -23,3 +23,55 @@ The read-only preflight now distinguishes an INACTIVE but retained last printed 
 `tests/test_rc16_postprint_inline_large_comment_footer.py` reproduces 67k+ comment footer, unique signed line, original END_PRINT + M73, SD file position near marker and at EOF, 2048 permitted lag vs 2049 refusal, changed file fingerprint, duplicate/malformed tokens, wrong ordering, unsafe commands, Python3.9. `tests/test_rc16_postprint_inline_footer_upgrade.py` checks reviewed old/new source Git blobs in real disposable directory, one source-file atomic install/rollback, exact receipt recovery after simulated Klipper restart failure, owner-edited original/backups refusal, saved offsets and config unchanged, idle completed retained virtual-SD selection allowed, active/paused/error refused, restart argv without `-n`, loaded runtime proof, password input inherited. Neither test controls real hardware. The separate RC16 development workflow has historically failed; do not claim all workflows green.
 
 Do not provide an owner download or install command until the final reviewed branch CI passes, PR merges and an immutable script SHA is pinned. No physical camera measurement has occurred in this iteration.
+## PR #61 MERGED — source-pinned owner read-only first
+
+Reviewed PR head `ccb69abe2f4e1310a080ae3b34b554d10ea81981` passed AutoXY RC15 dev5 offline review run 52646505784 (job 162920984663): **1046 Python tests executed, 5 skipped, zero failures**. Separate RC16 development workflow continues to fail; NOT all workflows passing. PR #61 merged as immutable Git SHA `2fa95856dc9843db898d4c86ac1b375958450d16`. New one-file install script source blob `d0cdf6e90201552511437f1aa27b469e3d74c16f`; new optional addon source blob `5d64b029070991c48eb1d789253366129cb029c6`. Source installer fetches new addon from immutable ancestor commit `7fc75774198ebc9897663d29306b350d0116e3b6`. No physical printer testing of this change has occurred.
+
+**Do NOT run another optional postprint trial on the old code.** The generated-file worker and original protected handoff are intentionally unchanged. The owner must ensure that the previous print is physically finished, Klipper isn't printing/paused/error, heater targets are off and `AUTO_XY_POSTPRINT_NEXT_OFF` has been issued. Active print, SD, VAOC, saved faults or unexpected installed source versions must refuse installation; a retained inactive last-filename after a finished job is now accepted.
+
+### READ-ONLY download and check
+
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+curl -fL --retry 3 \
+  https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/2fa95856dc9843db898d4c86ac1b375958450d16/scripts/rc16_postprint_inline_footer_fix.py \
+  -o /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_footer_fix.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_footer_fix.py check
+```
+
+Expected `READY_FOR_SUPERVISED_FOOTER_FIX`, `files=1`, runtime `INLINE_RUNTIME_IDLE_PROTECTED`, `changes_made=false`. If not, STOP; no arbitrary `SDCARD_RESET_FILE`, saved-offset edit or unsupervised rollback. A read-only preflight cannot establish physical clearance.
+
+### Operator-supervised ONE-file installation (only AFTER successful check)
+
+Owner is responsible for no other print starting until post-restart status is verified. SSH session must support interactive sudo password prompt. No exclusive software maintenance lock is required.
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_footer_fix.py install \
+  --ack-idle-maintenance-window
+```
+
+Expected `NEW_RUNTIME_VERIFIED` with source `SIGNED_TERMINAL_RUNTIME_MODULE_VERIFIED`, private `inline-footer-one-file-.../receipt.json` recovery path, no physical nozzle/camera test claim. Exactly ONE file changed: `/home/pi/auto_xy/klipper/auto_xy_postprint_rc16.py`. Original RatOS END_PRINT, protected original handoff, G-code generated-file worker, printer.cfg / SAVE_CONFIG and saved XY/Z offsets untouched. Requires interactive `sudo -v`, `sudo systemctl restart klipper` WITHOUT `-n`, new stable service generation and new `SIGNED_INLINE_ANCHOR_V2` loaded status proof.
+
+### READ-ONLY post-install status
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_footer_fix.py status
+```
+
+Expected `FOOTER_FIX_ALREADY_PRESENT`, runtime `SIGNED_TERMINAL_RUNTIME_IDLE_PROTECTED`, exact source hashes and original protected guards. Do not opt in to a print if any guard failed.
+
+### Exact private-receipt rollback, only if actually needed
+
+After refusal, first inspect the script's reported source/runtime failure phase and receipt: the installer might already have restored the original source and restarted Klipper. Do not blindly retry. If manual rollback is necessary with the printer physically idle, substitute the EXACT private receipt location emitted by the install:
+
+```bash
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_postprint_inline_footer_fix.py rollback \
+  --ack-idle-maintenance-window \
+  --receipt /home/pi/AutoXY_Postprint_RC16_Backups/inline-footer-one-file-ACTUAL/receipt.json
+```
+
+Expected `ORIGINAL_RUNTIME_VERIFIED`, using original exact source blob `8fc21568fa599a4191d5c549e4562c046298ac69` and existing worker/handoff unchanged. `--ack-offline-recovery` is only for truly unavailable Klipper and independently verified physical idle, not bypassing known active/selected work. Retain private receipts.
+
+### Future hardware verification
+
+After `status` confirms installation, a single operator-selected safe low-profile independent T0/T1 print may test camera XY twice at print end. The user is responsible for physically safe finished-part travel. Passing software tests and source verification does not establish safe motion or correct camera offset on physical RatRig. Real 67,377-byte footer may coexist with Klipper read-ahead, so hardware runtime proof is still required.
