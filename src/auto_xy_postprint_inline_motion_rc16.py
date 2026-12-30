@@ -1,0 +1,648 @@
+"""RC16 OPTIONAL inline post-print XY diagnostic; ORIGINAL RatOS END_PRINT survives.
+
+Only a one-shot selected independent two-tool RC16 protected virtual-SD file
+may execute AUTOXY_POSTPRINT_MEASURE immediately BEFORE its native END_PRINT.
+No postprint completion-wrapper, no AUTOXY_PRINT_FINISH_GATE replacement and
+no global END_PRINT/PARK interception. This makes normal preprint homing and
+heatsoak entirely independent from the one-shot postprint reservation.
+
+No offsets are written, no automatic correction/retry, no new print start
+permissions. Owner is responsible for choosing a collision-safe finished
+part and supervising the OPTIONAL camera route. Expected measurement failure
+MUST return normally so original RatOS END_PRINT still runs. Emergency
+Klipper shutdowns are not suppressible by this diagnostic.
+"""
+import logging
+import hmac
+from pathlib import Path
+import re
+import sys
+
+_SOURCE_DIR=str(Path(__file__).resolve().parent)
+if _SOURCE_DIR not in sys.path:
+    sys.path.insert(0,_SOURCE_DIR)
+from auto_xy_postprint_rc16_supervised import PostPrintSession
+from auto_xy_postprint_cancel_interceptor_rc16_lab import CancelIntentInterceptor
+from auto_xy_postprint_measure_rc16_lab import execute_two_postprint_measurements
+from auto_xy_postprint_supervised_rc16_lab import perform_postprint_diagnostic
+
+_SHA=re.compile(r'^[0-9a-f]{64}$')
+_NAME=re.compile(r'^__AutoXY_RC16_[a-zA-Z0-9_-]+\.gcode$')
+
+class PostprintRefusal(RuntimeError):
+    pass
+
+def require(condition,reason):
+    if not condition:raise PostprintRefusal(reason)
+
+class AutoXYPostprintRC16:
+    """One-job inline G-code diagnostic, no native END_PRINT manipulation."""
+    def __init__(self,config):
+        self.printer=config.get_printer()
+        self.gcode=self.printer.lookup_object('gcode')
+        self.reactor=self.printer.get_reactor()
+        self.enabled=config.getboolean('enabled',False)
+        self.max_end_seconds=config.getfloat('max_end_seconds',300.,
+                                             minval=60.,maxval=300.)
+        self.cooling_wait_seconds=config.getfloat('cooling_wait_seconds',220.,
+                                                  minval=30.,maxval=260.)
+        self.session=PostPrintSession()
+        self.gate=None
+        self._handoff=None
+        self._prepared=None
+        self._cancel=None
+        self._cancelled=False
+        self._owner_off=False
+        self._in_measure=False
+        self._done=False
+        self._motion_invalid=False
+        self._printing_began=False
+        self._startup_event=None
+        self._poststart_event=None
+        self._start_motor_signature=None
+        self._start_epoch=None
+        self._start_offsets=None
+        self._ready_seen=False
+        self._registered=False
+        self._ready_phase='NOT_READY'
+        self._last_result=None
+        self._next_print_refused=''
+        self.gcode.register_command('AUTOXY_POSTPRINT_NEXT_ON',
+                                    self.cmd_next_on)
+        self.gcode.register_command('AUTOXY_POSTPRINT_NEXT_OFF',
+                                    self.cmd_next_off)
+        self.gcode.register_command('AUTOXY_POSTPRINT_STATUS',
+                                    self.cmd_status)
+        self.gcode.register_command('AUTOXY_POSTPRINT_MEASURE',
+                                    self.cmd_measure)
+        self.gcode.register_command('AUTOXY_POSTPRINT_PRINTING_BEGAN',
+                                    self.cmd_printing_began)
+        self.printer.register_event_handler('klippy:ready',self._on_ready)
+        # Preprint homing is ordinary and MUST NOT consume NEXT opt-in.
+        for event in ('homing:home_rails_begin','stepper_enable:motor_off'):
+            self.printer.register_event_handler(
+                event,lambda *args,_ev=event:self._on_motion_event(_ev))
+        self.printer.register_event_handler('klippy:shutdown',
+                                            lambda *args:self._clear('SHUTDOWN'))
+
+    def _on_ready(self):
+        self._ready_seen=True
+        self._activate_if_ready()
+
+    def on_protected_handoff_armed(self):
+        self._activate_if_ready()
+
+    def _activate_if_ready(self):
+        if self._registered:return
+        if not self.enabled:
+            self._ready_phase='DISABLED_BY_CONFIG'
+            return
+        if not self._ready_seen:return
+        self.gate=self.printer.lookup_object('auto_xy_gate',None)
+        self._handoff=self.printer.lookup_object('auto_xy_ratos_handoff_rc16',None)
+        require(self.gate is not None and self._handoff is not None
+                and getattr(self.gate,'protected_print_enabled',False),
+                'Missing original protected AutoXY print-start gate')
+        if not getattr(self._handoff,'installed',False):
+            self._ready_phase='WAITING_FOR_PROTECTED_HANDOFF_READY'
+            return
+        require(getattr(self._handoff,'_postprint',None) is self,
+                'Inline postprint must belong to actual protected handoff')
+        # Keep ONLY the early cancel watcher, not any END_PRINT, PARK or
+        # AutoXY print-start FINISH_GATE interception.
+        interposer=CancelIntentInterceptor(self.gcode,self._cancel_requested)
+        try:
+            interposer.install()
+            require(interposer.healthy(),'Cancel safety guard unavailable')
+            self._cancel=interposer
+            self._registered=True
+            self._ready_phase='INLINE_COMMAND_ARMED'
+        except Exception:
+            try:interposer.uninstall()
+            finally:self._ready_phase='CANCEL_GUARD_REFUSED'
+            raise
+
+    def get_status(self,eventtime):
+        state=self.session.status()
+        return {
+            'enabled':bool(self.enabled),
+            'hook_installed':bool(self._registered),
+            'ready_phase':self._ready_phase,
+            'inline_command_registered':bool(self._registered),
+            'terminal_position_proof':'SIGNED_INLINE_ANCHOR_V2',
+            'printing_start_marker':'AUTHENTICATED_PRINTING_BEGAN_V1',
+            'printing_began':bool(self._printing_began),
+            'startup_motion_event':None if self._startup_event is None
+                                   else self._startup_event.get('event'),
+            'poststart_motion_event':None if self._poststart_event is None
+                                     else self._poststart_event.get('event'),
+            'replaces_end_print':False,
+            'replaces_finish_gate':False,
+            'next_print_armed':bool(state['next_print_armed']),
+            'owner_mechanical_clearance_ack':bool(
+                state['supervised_owner_clearance_ack']),
+            'active_postprint_session':bool(self._in_measure),
+            'cancel_entry_guard_healthy':bool(self._cancel and self._cancel.healthy()),
+            'last_result':None if self._last_result is None
+                            else self._last_result.get('status'),
+        }
+
+    def _idle(self):
+        if not self._registered or self._prepared is not None:
+            return False
+        stats=self.gate.sts('print_stats')
+        sd=self.printer.lookup_object('virtual_sdcard').get_status(
+            self.reactor.monotonic())
+        return (stats.get('state') in ('standby','complete','cancelled','error')
+                and sd.get('is_active') is False and
+                not self.gate.busy and not self._handoff.busy
+                and not self.gate.sts('gcode_macro _VAOC').get('is_started')
+                and not self.gate.flag('auto_xy_v2_fault')
+                and not self.gate.flag('auto_xy_v2_in_progress'))
+
+    def cmd_next_on(self,gcmd):
+        require(self.enabled and self._registered,
+                'Inline postprint command not installed')
+        require(gcmd.get_int('ACK',0,minval=0,maxval=1)==1,
+                'Owner must acknowledge safe physical camera travel ACK=1')
+        try:
+            self.session.arm_next(printer_idle=self._idle(),
+                protected_recovery_pending=False,
+                supervised_operator_clearance_ack=True)
+        except Exception as e:
+            raise gcmd.error('Postprint cannot arm: '+str(e))
+        self._owner_off=False
+        self._cancelled=False
+        self._done=False
+        gcmd.respond_info('AutoXY inline postprint armed for next eligible '
+             'independent two-tool print. Native END_PRINT remains original.')
+
+    def cmd_next_off(self,gcmd):
+        self._owner_off=True
+        self.session.off()
+        gcmd.respond_info('AutoXY postprint OFF; normal protected printing '
+                          'and native RatOS END_PRINT are unchanged.')
+
+    def cmd_status(self,gcmd):
+        s=self.get_status(self.reactor.monotonic())
+        gcmd.respond_info('AutoXY inline postprint: ready=%s next=%s '
+              'clearance_ack=%s active=%s end_print_original=%s last=%s'%
+              (s['inline_command_registered'],s['next_print_armed'],
+               s['owner_mechanical_clearance_ack'],
+               s['active_postprint_session'],not s['replaces_end_print'],
+               s['last_result']))
+
+    def wants_next_print(self):
+        # A reservation belongs to exactly ONE selected file. Never allow
+        # that still-armed RAM flag to opt a second job into the diagnostic.
+        return bool(self.enabled and self._registered and
+                    self._prepared is None and
+                    self.session.status()['next_print_armed'])
+
+    def consume_ineligible_print(self,why):
+        if self.session.status()['next_print_armed']:
+            self.session.off()
+            self._last_result={'status':'SKIPPED','reason':str(why)[:150]}
+            self._next_print_refused=str(why)[:150]
+
+    def accept_prepared_print(self,*,stage_name,output_sha256,seal,
+                              fingerprint,original):
+        require(self.wants_next_print(),'Owner postprint NEXT not armed')
+        require(isinstance(stage_name,str) and _NAME.fullmatch(stage_name)
+                and isinstance(output_sha256,str) and _SHA.fullmatch(output_sha256),
+                'Invalid protected source identity')
+        require(seal.get('stage_name')==stage_name
+                and seal.get('final_postprint_sha256')==output_sha256
+                and seal.get('postprint_wrapper_command')=='AUTOXY_POSTPRINT_MEASURE'
+                and seal.get('native_end_print_preserved_verbatim') is True
+                and isinstance(seal.get('postprint_terminal_nonce'),str)
+                and _SHA.fullmatch(seal['postprint_terminal_nonce'])
+                and list(seal.get('verified_fingerprint',[]))==list(fingerprint),
+                'Untrusted inline prepared-file receipt')
+        require(self._prepared is None and not self._in_measure,
+                'Another selected inline postprint print exists')
+        self._prepared={
+            'filename':stage_name,
+            'sha':output_sha256,
+            'nonce':seal['postprint_terminal_nonce'],
+            'fingerprint':list(fingerprint),
+            'original':original,
+        }
+        self._cancelled=False
+        self._motion_invalid=False
+        self._printing_began=False
+        self._startup_event=None
+        self._poststart_event=None
+        self._done=False
+
+    def begin_native_sd_open(self,filename):
+        # Compatibility with the later, still protected PR58 handoff.  The
+        # inline design intentionally does NOT bind or clear its one-shot
+        # consent on native virtual-SD reset, because no ending wrapper
+        # can now lose its token during preprint homing. The protected
+        # coordinator already permits exactly one authenticated file open.
+        require(self._prepared is not None
+                and filename==self._prepared['filename']
+                and self._handoff is not None and self._handoff.busy
+                and self._registered,
+                'Unexpected native SD file-open for inline postprint')
+
+    def end_native_sd_open(self):
+        # There is no reset exception to leave armed. Backward-compatible
+        # no-op only for exact reviewed PR58 handoff source.
+        return None
+
+    def discard_unselected_print(self,why):
+        self._clear(why)
+
+    def _clear(self,why):
+        self.session.abandon(why)
+        self.session.off()
+        self._prepared=None
+        self._in_measure=False
+        self._start_motor_signature=None
+        self._start_epoch=None
+        self._start_offsets=None
+        self._printing_began=False
+        self._next_print_refused=str(why)[:150]
+
+    def _cancel_requested(self):
+        self._cancelled=True
+        self._clear('OWNER_CANCELLED')
+        self._last_result={'status':'NOT_RUN','reason':'Owner cancellation'}
+
+    def _on_motion_event(self,event):
+        # The original protected gate marks FINISHING before RatOS finishes
+        # native post-bed Beacon/hotend startup. A real stepper-disable or
+        # homing event AFTER optical calibration cannot be ignored. Record
+        # its exact provenance instead of a mysterious boolean, and allow
+        # printer's own normal END_PRINT to proceed without diagnostic.
+        session=getattr(self.gate,'_protected_session',None)
+        if not (self._prepared is not None and isinstance(session,dict)
+                and session.get('filename')==self._prepared['filename']):
+            return
+        if session.get('phase') not in (
+                'AUTO_VERIFIED','MANUAL_AUTHORIZED','GUARD_CONSUMED',
+                'FINISHING'):
+            return
+        reason={'event':event,'phase':session.get('phase'),
+                'printing_began':bool(self._printing_began)}
+        if self._printing_began:
+            self._poststart_event=reason
+        else:
+            self._startup_event=reason
+        self._motion_invalid=True
+
+    @staticmethod
+    def _inspect_start_marker(path,nonce):
+        """Read-only nonce marker exactly after sixth protected FINISH gate."""
+        expected=('AUTOXY_POSTPRINT_PRINTING_BEGAN TOKEN='+nonce).encode('ascii')
+        marker_offset=None
+        finish_count=0
+        count=0
+        previous=b''
+        offset=0
+        # Do not scan an entire potentially 512-MB printed file on the
+        # Klipper reactor when the start marker is near the original
+        # six-gate prefix. The authenticated worker proves uniqueness
+        # across the entire SHA-validated file; this is a fast prefix
+        # position check, not another digest pass.
+        max_prefix=32*1024*1024
+        with path.open('rb') as f:
+            for line in f:
+                require(len(line)<=2*1024*1024,
+                        'Oversized protected print header line')
+                require(offset+len(line)<=max_prefix,
+                        'Protected print-start marker beyond safe prefix')
+                plain=line.split(b';',1)[0].strip()
+                token=plain.split(None,1)[0].upper() if plain else b''
+                if token==b'AUTOXY_PRINT_FINISH':
+                    finish_count+=1
+                if token==b'AUTOXY_POSTPRINT_PRINTING_BEGAN':
+                    require(plain==expected and marker_offset is None and
+                            finish_count==1 and previous.startswith(
+                            b'AUTOXY_PRINT_FINISH '),
+                            'Untrusted inline printing-start marker')
+                    marker_offset=offset
+                    count+=1
+                elif plain.startswith(b'AUTOXY_POSTPRINT_PRINTING_BEGAN'):
+                    raise PostprintRefusal('Malformed inline printing-start marker')
+                if plain:
+                    previous=plain
+                offset+=len(line)
+                if marker_offset is not None:
+                    break
+        require(count==1 and finish_count==1 and marker_offset is not None,
+                'Missing unique authenticated model-printing boundary')
+        return marker_offset
+
+    def cmd_printing_began(self,gcmd):
+        """Executed by one approved file line after native START_PRINT."""
+        try:
+            require(not self._printing_began and not self._done
+                    and not self._cancelled and not self._owner_off
+                    and self._prepared is not None,
+                    'No eligible one-use print start boundary')
+            p=self._prepared
+            token=gcmd.get('TOKEN','')
+            require(isinstance(token,str) and
+                    hmac.compare_digest(token,p['nonce']),
+                    'Wrong postprint printing-start nonce')
+            sd=self._selected_live(terminal=False)
+            path=Path(sd['file_path'])
+            where=self._inspect_start_marker(path,p['nonce'])
+            require(sd['file_position']>=max(0,where-2048),
+                    'Printing-start marker not yet reached in selected file')
+            self._printing_began=True
+            # Only OBSERVE. Do not clear a real motion/home event after the
+            # preprint camera proof. Any such event refuses postprint later.
+            if self._startup_event is not None:
+                gcmd.respond_info(
+                    'AutoXY postprint optical baseline invalidated during '
+                    'RatOS post-calibration startup by '
+                    +self._startup_event['event']
+                    +'; diagnostic will be NOT_RUN, original END_PRINT kept.')
+        except Exception as err:
+            # Optional instrumentation must never interrupt normal printing.
+            self._motion_invalid=True
+            self._poststart_event={'event':'PRINT_START_MARKER_REFUSED',
+                                   'reason':type(err).__name__}
+            try:gcmd.respond_info('AutoXY postprint start marker NOT VERIFIED: '
+                                  +str(err)[:150]
+                                  +'; print continues with original END_PRINT.')
+            except Exception:pass
+
+    @staticmethod
+    def _inspect_original_terminal(path,nonce):
+        """One exact signed inline command, immediately preceding native END.
+
+        Strictly read-only. Retains all comments after END_PRINT, permits
+        only a single bounded progress M73 afterward, refuses any other
+        executable G-code. The original protected handoff already
+        established the full SHA256, filename and inode before printing.
+        """
+        expected=('AUTOXY_POSTPRINT_MEASURE TOKEN='+nonce).encode('ascii')
+        require(len(nonce)==64 and all(c in '0123456789abcdef' for c in nonce),
+                'Invalid prepared inline diagnostic identity')
+        seen=0
+        end_count=0
+        end_seen=False
+        offset=0
+        marker_offset=None
+        prev_code=b''
+        trailing_progress=0
+        max_bytes=512*1024*1024
+        require(0<path.stat().st_size<=max_bytes,
+                'Untrusted protected file size')
+        with path.open('rb') as stream:
+            for line in stream:
+                require(len(line)<=2*1024*1024,
+                        'Untrusted oversized G-code line')
+                stripped=line.split(b';',1)[0].strip()
+                token=stripped.split(None,1)[0].upper() if stripped else b''
+                if token==b'AUTOXY_POSTPRINT_MEASURE':
+                    require(stripped==expected and seen==0 and
+                            not end_seen,
+                            'Unexpected inline measurement command')
+                    seen+=1
+                    marker_offset=offset
+                elif token==b'END_PRINT':
+                    require(stripped.upper()==b'END_PRINT' and
+                            seen==1 and not end_seen and
+                            prev_code==expected,
+                            'Original END_PRINT not immediately after signed diagnostic')
+                    end_count+=1
+                    end_seen=True
+                elif end_seen and stripped:
+                    # RatOS/Orca convention: optional final progress report
+                    # after END_PRINT; no other motion/heating/cancel/start.
+                    import re
+                    require(trailing_progress==0 and
+                            re.fullmatch(
+                                rb'M73\s+P(?:100|[1-9]?\d)'
+                                rb'(?:\s+R(?:0|[1-9]\d{0,5}))?',
+                                stripped,re.I) is not None,
+                            'Unexpected executable G-code after native END_PRINT')
+                    trailing_progress+=1
+                if stripped:
+                    prev_code=stripped
+                offset+=len(line)
+                require(offset<=max_bytes,'Protected footer scan oversize')
+        require(seen==1 and end_count==1 and marker_offset is not None,
+                'No unique inline terminal and native END_PRINT')
+        return marker_offset
+
+    def _selected_live(self,terminal=True):
+        require(self._prepared is not None,'No selected inline diagnostic')
+        now=self.reactor.monotonic()
+        stats=self.gate.sts('print_stats')
+        sd=self.printer.lookup_object('virtual_sdcard').get_status(now)
+        p=self._prepared
+        require(stats.get('state')=='printing'
+                and stats.get('filename')==p['filename']
+                and sd.get('is_active') is True
+                and Path(str(sd.get('file_path') or '')).name==p['filename'],
+                'Selected verified virtual-SD file no longer active')
+        # The protected worker allows large NON-EXECUTABLE RatOS/Orca
+        # comments after original END_PRINT (e.g. thumbnail/metadata).
+        # On an actual operator print the signed command had 67,377 bytes
+        # after it, so file_size-file_position<=2048 incorrectly treated
+        # legitimate terminal G-code as an early/console command.
+        #
+        # Anchor to the UNIQUE exact signed command immediately BEFORE
+        # original END_PRINT instead. The file was SHA+inode-verified by
+        # the handoff before selection; this read-only scan additionally
+        # establishes the precise byte offset and legal footer ordering.
+        require(type(sd.get('file_size')) is int and
+                type(sd.get('file_position')) is int and
+                sd['file_size']>=0 and
+                0<=sd['file_position']<=sd['file_size'],
+                'Invalid virtual SD execution position')
+        path=Path(str(sd.get('file_path') or ''))
+        require(path.is_file() and not path.is_symlink(),
+                'Untrusted virtual SD file')
+        st=path.stat()
+        require([st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns]
+                ==p['fingerprint'] and sd['file_size']==st.st_size,
+                'Protected G-code was modified after selection')
+        if not terminal:
+            return sd
+        if 'inline_terminal_start' not in p:
+            p['inline_terminal_start']=self._inspect_original_terminal(
+                path,p['nonce'])
+        # Allow a bounded 2 KiB reporting lag before signed line. Klipper
+        # may read ahead (including a large comments-only footer), so
+        # using distance from EOF is not a reliable terminal proof.
+        require(sd['file_position']>=max(
+                    0,p['inline_terminal_start']-2048),
+                'Not yet at the signed protected inline command')
+        protected=self.gate._protected_session
+        require(isinstance(protected,dict)
+                and protected.get('phase')=='FINISHING'
+                and protected.get('filename')==p['filename']
+                and not protected.get('invalid'),
+                'Original six-gate print-start protection not verified')
+        require(not self.gate.flag('auto_xy_v2_fault')
+                and not self.gate.flag('auto_xy_v2_in_progress'),
+                'Original AutoXY fault active')
+        return sd
+
+    def _origin_guard(self):
+        self._selected_live()
+        require(self._in_measure and not self._cancelled and
+                not self._owner_off and not self._motion_invalid and
+                self._printing_began and
+                self._cancel is not None and self._cancel.healthy(),
+                'Owner/cancel/homing safety guard invalidated')
+        require(self._start_motor_signature is not None
+                and self.gate._motion_motor_signature()
+                    ==self._start_motor_signature
+                and not self.gate._vision_session_invalid,
+                'Motors disabled/rehome invalidated initial XY')
+        require(self._start_offsets is not None
+                and max(abs(self.gate.offsets()[i]-self._start_offsets[i])
+                        for i in range(3))<=0.0001,
+                'Saved nozzle offsets changed')
+        return {'passed_origin_and_system_guards':True,
+                'cancel_requested':False}
+
+    def _snapshot(self):
+        self._origin_guard()
+        temp_ok=True
+        try:self.gate.check_camera_temps()
+        except Exception:temp_ok=False
+        active=self.session._active
+        require(active is not None,'No active one-shot measurement session')
+        return {
+            'file_sha256':self._prepared['sha'],
+            'status':'printing',
+            'sd_active':True,
+            'motors_enabled':True,
+            'homing_epoch':self._start_epoch,
+            'current_offsets':self.gate.offsets()[:2],
+            'vaoc_active':bool(self.gate.sts('gcode_macro _VAOC').get('is_started')),
+            'autoxy_fault':bool(
+                self.gate.flag('auto_xy_v2_fault') or
+                self.gate.flag('auto_xy_v2_in_progress')),
+            'travel_clearance_receipt':{
+                'owner_acknowledged_before_start':bool(
+                    active.get('supervised_owner_clearance_ack')),
+                'owner_supervised_test':True,
+                'print_session_generation':active['generation'],
+            },
+            'camera_temperature_safe':temp_ok,
+            'camera_identity_verified':bool(self.gate._commission_data),
+        }
+
+    def _cool_before_camera(self,begin):
+        # Only after authenticated same-print terminal command.
+        # Original END_PRINT still runs afterwards, including motors off.
+        self._origin_guard()
+        self.gcode.run_script_from_command('TURN_OFF_HEATERS')
+        until=begin+min(self.cooling_wait_seconds,
+                        self.max_end_seconds-35.)
+        while self.reactor.monotonic()<until:
+            self._origin_guard()
+            if (self.gate.sts('extruder')['target']>0.5 or
+                    self.gate.sts('extruder1')['target']>0.5):
+                raise PostprintRefusal('Postprint heater targets are not off')
+            try:
+                self.gate.check_camera_temps()
+                return
+            except Exception:
+                pass
+            self.reactor.pause(min(until,self.reactor.monotonic()+.5))
+        raise PostprintRefusal('Cooling timeout; camera measurement skipped')
+
+    def cmd_measure(self,gcmd):
+        """Never throw an EXPECTED diagnostic error ahead of END_PRINT."""
+        start=self.reactor.monotonic()
+        result=None
+        try:
+            require(not self._done,'Inline diagnostic cannot run twice')
+            # An owner OFF during this print means SKIP, not print failure.
+            require(not self._owner_off and self.session.status()['next_print_armed'],
+                    'Optional diagnostic disabled')
+            self._selected_live()
+            require(self._printing_began,
+                    'Authenticated post-start print boundary was not witnessed')
+            require(not self._cancelled,
+                    'Operator canceled postprint diagnostic')
+            require(not self._motion_invalid,
+                    'Post-calibration motion event invalidated camera reference: '
+                    +str((self._poststart_event or
+                          self._startup_event or {}).get('event','UNKNOWN')))
+            token=gcmd.get('TOKEN','')
+            require(isinstance(token,str) and self._prepared is not None
+                    and hmac.compare_digest(token,self._prepared['nonce']),
+                    'Untrusted inline measure token')
+            self._done=True
+            protected=self.gate._protected_session
+            report=self.gate.report
+            require(report.get('mode')=='PRINT'
+                    and report.get('status') in (
+                        'CALIBRATED_AND_VAOC_EXITED',
+                        'MEASURE_ONLY_VERIFIED_AND_VAOC_EXITED'),
+                    'No same-print verified camera baseline')
+            self._start_motor_signature=protected.get('motor_signature')
+            require(self._start_motor_signature is not None
+                    and self.gate._motion_motor_signature()
+                        ==self._start_motor_signature,
+                    'Original physical motor signature changed')
+            self._start_offsets=list(self.gate.offsets())
+            self._start_epoch='start-%0.6f'%protected['started']
+            temps={'bed':float(self.gate.sts('heater_bed')['temperature']),
+                   't0':float(self.gate.sts('extruder')['temperature']),
+                   't1':float(self.gate.sts('extruder1')['temperature'])}
+            bind=self.session.begin(
+                file_sha256=self._prepared['sha'],
+                mode='INDEPENDENT',
+                toolshifts=max(1,int(self.gate.pending_toolshifts or 1)),
+                print_start_verified=True,
+                baseline_xy_mm=report['final_error_mm'],
+                source='protected_virtual_sd',
+                initial_offsets=self._start_offsets[:2],
+                homing_epoch=self._start_epoch,
+                initial_temperature=temps,
+                marker_nonce=self._prepared['nonce'])
+            require(bind.get('armed') is True
+                    and bind.get('required_terminal_nonce')==token,
+                    'Operator one-shot consent not bound')
+            self.session.witness_final_marker(
+                nonce=token,file_sha256=self._prepared['sha'],
+                from_trusted_processed_file=True)
+            self._in_measure=True
+            self._cool_before_camera(start)
+            def observer(gate,cmd,guard):
+                remaining=self.max_end_seconds-(
+                    self.reactor.monotonic()-start)
+                require(remaining>=30.,'Camera time budget exhausted')
+                return execute_two_postprint_measurements(
+                    gate,cmd,guard,max_seconds=min(300.,remaining))
+            result=perform_postprint_diagnostic(
+                gate=self.gate,session=self.session,
+                origin_readonly=self._origin_guard,snapshot=self._snapshot,
+                gcmd=gcmd,observer=observer)
+        except Exception as err:
+            result={'status':'NOT_RUN','reason':str(err)[:220],
+                    'saved_offsets_modified':'UNVERIFIED_AFTER_FAILURE'}
+            try:self.session.abandon('POSTPRINT_INLINE_NOT_RUN')
+            except Exception:logging.exception('Postprint session abandon failed')
+            try:gcmd.respond_info('AutoXY postprint NOT RUN: '+str(err)[:150]+
+                '. Continuing ORIGINAL RatOS END_PRINT.')
+            except Exception:pass
+        finally:
+            self._in_measure=False
+            self.session.off()
+            self._prepared=None
+            self._start_motor_signature=None
+            self._start_offsets=None
+            self._start_epoch=None
+            if isinstance(result,dict):
+                self._last_result=result
+        # A normal result never calls END_PRINT itself. The unchanged next
+        # line in the GENERATED protected file invokes RatOS native END_PRINT.
+        return None
+
+def load_config(config):
+    return AutoXYPostprintRC16(config)
