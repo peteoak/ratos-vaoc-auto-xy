@@ -314,7 +314,7 @@ def _receipt(box,state):
 
 def _snapshot_receipt(box):
     _check_dir(BACKUPS)
-    need(box.parent==BACKUPS and box.name.startswith('inline-two-files-')
+    need(box.parent==BACKUPS and box.name.startswith('inline-footer-one-file-')
          and not box.is_symlink() and box.is_dir(),
          'UNREVIEWED_BACKUP_DIRECTORY')
     raw,_=read(box/'receipt.json')
@@ -387,7 +387,7 @@ def install():
     service_before=_systemd_props()
     box=_backup_dir()
     _LAST_RECEIPT=str(box/'receipt.json')
-    doc={'schema':'rc16-postprint-inline-v1',
+    doc={'schema':'rc16-postprint-inline-footer-v1',
          'candidate_revision':REV,
          'phase':'BACKUP_IN_PROGRESS',
          'files':{}}
