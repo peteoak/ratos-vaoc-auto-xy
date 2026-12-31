@@ -49,6 +49,8 @@ class Installer(unittest.TestCase):
                      if name=='src/auto_xy_postprint_final_only_camera_rc16.py'
                      else 'tests/fixtures/rc16_pr67_operator_trial_original.py'
                      if name=='src/auto_xy_postprint_operator_trial_rc16.py'
+                     else 'tests/fixtures/rc16_pr69_report_source.py'
+                     if name=='src/auto_xy_postprint_final_only_report_rc16.py'
                      else name)
             buf=(ROOT/fixture).read_bytes()
             self.assertEqual(m.blob(buf),new)
