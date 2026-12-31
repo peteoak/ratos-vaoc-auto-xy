@@ -22,8 +22,7 @@ MAX_IMAGE_BYTES=12*1024*1024
 EXPECTED_CAPTURES_PER_READING=6
 POSTPRINT_LABELS=("postprint_xy_01","postprint_xy_02")
 REQUIRED_GATE_ATTRS=("report","directory","phase","busy","active","delta",
-    "count","deadline","temp_guard_active","base","_vision_session_invalid",
-    "_motion_x_zero","_scale_axis_baselines")
+    "count","deadline","temp_guard_active","base","_vision_session_invalid")
 
 
 class PostPrintCameraRefused(RuntimeError):
@@ -209,6 +208,11 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
             "Invalid postprint watchdog duration")
     guard()
     state=read_verified_final_context(gate,guard)
+    # Only preserve fields actually owned by the installed RC15 dev6 gate.
+    # Earlier lab source required _motion_x_zero and _scale_axis_baselines,
+    # but neither field exists in authoritative src/auto_xy_gate.py; this
+    # caused the owner's verified 21:57 NOT_RUN before ANY camera movement.
+    # Do not invent/write unused state fields on the live gate.
     for attr in REQUIRED_GATE_ATTRS:
         require(hasattr(gate,attr),"Unsupported gate runtime state "+attr)
     saved={attr:getattr(gate,attr) for attr in REQUIRED_GATE_ATTRS}
@@ -268,8 +272,6 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
         gate.temp_guard_active=True
         # Preserve the original preprint invalidation latch. The active
         # signed print/event guard proves NEW motion events instead.
-        gate._motion_x_zero={}
-        gate._scale_axis_baselines={}
         gate.busy=True
         gate.save_report()
         guard()
