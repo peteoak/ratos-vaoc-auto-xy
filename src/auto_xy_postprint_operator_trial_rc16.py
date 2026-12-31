@@ -434,14 +434,16 @@ class AutoXYPostprintRC16:
             require(sd['file_position']>=max(0,where-2048),
                     'Printing-start marker not yet reached in selected file')
             self._printing_began=True
-            # Only OBSERVE. Do not clear a real motion/home event after the
-            # preprint camera proof. Any such event refuses postprint later.
+            # RatOS may home during print preparation before this signed
+            # model-start boundary. That invalidates the OLD preprint
+            # drift reference, but a NEW final-only T0/T1 absolute camera
+            # measurement can still be eligible if current homing, motors,
+            # camera, nonce and owner ACK remain verified.
             if self._startup_event is not None:
                 gcmd.respond_info(
-                    'AutoXY postprint optical baseline invalidated during '
-                    'RatOS post-calibration startup by '
-                    +self._startup_event['event']
-                    +'; diagnostic will be NOT_RUN, original END_PRINT kept.')
+                    'AutoXY: pre-model homing invalidated old XY drift '
+                    'baseline; optional final-only alignment check '
+                    'remains eligible with current motor and source guards.')
         except Exception as err:
             # Optional instrumentation must never interrupt normal printing.
             self._motion_invalid=True
