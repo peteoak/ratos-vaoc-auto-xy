@@ -35,7 +35,7 @@ class PR67OneFileUpgrade(unittest.TestCase):
             return dest
         handoff=(ROOT/'src/auto_xy_ratos_handoff_rc16_postprint_sdreset_rc16.py').read_bytes()
         worker=(ROOT/'src/tools/rc16_postprint_inline_lifecycle_rc16.py').read_bytes()
-        addon=(ROOT/'src/auto_xy_postprint_operator_trial_rc16.py').read_bytes()
+        addon=(ROOT/'tests/fixtures/rc16_pr67_operator_trial_original.py').read_bytes()
         self.assertIn(m.blob(handoff),m.HANDOFF_BLOBS)
         self.assertEqual(m.blob(worker),m.WORKER_BLOB)
         self.assertEqual(m.blob(addon),m.PR67_ADDON_BLOB)
