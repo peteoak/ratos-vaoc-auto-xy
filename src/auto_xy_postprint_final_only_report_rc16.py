@@ -58,6 +58,39 @@ def final_only_report(observation):
     result['camera_capture_sha256']=[
         {'t0_sha256':evidence[i]['t0_sha256'],
          't1_sha256':evidence[i]['t1_sha256']} for i in range(2)]
+    # Pixel positions are separately verified camera-frame locations, not
+    # nozzle machine coordinates. Optional enrichment must never be
+    # fabricated from the signed G-code, offsets or the final error alone.
+    centres=observation.get('camera_tool_centres_px')
+    if centres is not None:
+        require(isinstance(centres,(list,tuple)) and len(centres)==2,
+                'INVALID_POSTPRINT_CAMERA_CENTRE_SETS')
+        positions=[]
+        for row in centres:
+            require(isinstance(row,Mapping) and
+                    set(row)=={'t0_start_px','t1_px','t0_return_px'},
+                    'INVALID_POSTPRINT_CAMERA_CENTRE_LABELS')
+            def point(name):
+                value=row[name]
+                require(isinstance(value,(list,tuple)) and len(value)==2
+                        and all(type(x) in (int,float) and math.isfinite(x)
+                                for x in value),
+                        'INVALID_POSTPRINT_CAMERA_CENTRE')
+                return [float(x) for x in value]
+            first,second,returned=(point('t0_start_px'),
+                                   point('t1_px'),point('t0_return_px'))
+            positions.append({
+                't0_px':[(first[i]+returned[i])/2. for i in range(2)],
+                't1_px':second,
+            })
+        result['postprint_tool_centres_px']={
+            't0_px':[(positions[0]['t0_px'][i]+positions[1]['t0_px'][i])/2.
+                     for i in range(2)],
+            't1_px':[(positions[0]['t1_px'][i]+positions[1]['t1_px'][i])/2.
+                     for i in range(2)],
+            'coordinate_frame':'STATIONARY_CAMERA_PIXELS',
+            'independent_measurements':2,
+        }
     result['postprint_physical_observation_verified']=False
     result['operator_visible_text']=(
         'AutoXY postprint '+result['status']+
