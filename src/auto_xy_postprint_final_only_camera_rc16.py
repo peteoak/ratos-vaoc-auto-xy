@@ -193,6 +193,37 @@ def _collect_captures(report,directory):
     return evidence,provenance
 
 
+def _centres_for_verified_postprint(captures):
+    """Accepted six-frame T0/T1/T0 image centres for EACH camera pass.
+
+    These are stationary-camera pixel coordinates, NOT machine XYZ. Each
+    centre is the mean of the two already verified image readings; does
+    not trigger a fresh photo, positioning move or controller offset.
+    """
+    require(isinstance(captures,list) and len(captures)==12,
+            "Missing position-bearing postprint camera captures")
+    positions=[]
+    for k in (0,1):
+        group=captures[6*k:6*k+6]
+        expected=(0,0,1,1,0,0)
+        require(all(isinstance(item,dict)
+                    and item.get('tool')==expected[i]
+                    and isinstance(item.get('label'),str)
+                    and item['label'].startswith(POSTPRINT_LABELS[k]+'_')
+                    for i,item in enumerate(group)),
+                'Unexpected postprint nozzle camera position order')
+        def mid(a,b):
+            x=vector2(group[a].get('center_px'),'nozzle centre')
+            y=vector2(group[b].get('center_px'),'nozzle centre')
+            return [(x[i]+y[i])/2. for i in (0,1)]
+        positions.append({
+            't0_start_px':mid(0,1),
+            't1_px':mid(2,3),
+            't0_return_px':mid(4,5),
+        })
+    return positions
+
+
 def execute_final_only_postprint_measurements(gate,gcmd,guard,
                                                *, max_seconds=CAMERA_TIMEOUT_SECONDS):
     """Run the existing camera engine two times WITHOUT any offset change.
@@ -310,6 +341,14 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
                     for j in range(3))<=0.0001,
                 "Saved offsets changed after postprint camera exit")
         evidence,files=_collect_captures(gate.report,directory)
+        # Only accept already-verified SHA-bound camera data. Position
+        # diagnostics are optional; never reject a valid optical result
+        # merely because an older camera source omitted centre metadata.
+        try:
+            positions=_centres_for_verified_postprint(gate.report.get('captures'))
+        except (PostPrintCameraRefused,TypeError,KeyError,ValueError):
+            positions=None
+        gate.report['camera_tool_centres_px']=positions
         gate.report['status']="POSTPRINT_OBSERVED_NO_OFFSET_CHANGE"
         gate.report['readings_mm']=readings
         gate.report['camera_capture_evidence']=evidence
@@ -320,6 +359,7 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
             "native_vaoc_exit_verified":exited,
             "readings_xy_mm":readings,
             "camera_capture_evidence":evidence,
+            "camera_tool_centres_px":positions,
             "measurement_type":"ABSOLUTE_FINAL_NOZZLE_XY",
             "preprint_baseline_comparable":False,
             "drift_since_print_start_mm":None,
