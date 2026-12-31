@@ -341,7 +341,7 @@ def restart(before,expect_new):
     raise Refuse('NEW_LOADED_KLIPPER_RUNTIME_NOT_VERIFIED')
 def install():
     global LAST_RECEIPT
-    need(inspect()['status']=='READY_FOR_SUPERVISED_FINAL_ONLY_SOURCE_INSTALL',
+    need(inspect()['status']=='READY_FOR_SUPERVISED_PR67_GATE_FIX',
          'NOT_READY_OR_ALREADY_INSTALLED')
     sudo_auth()
     payload=downloads()
