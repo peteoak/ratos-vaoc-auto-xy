@@ -55,8 +55,6 @@ def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_
             preprint_report.get('status') not in (
                 'CALIBRATED_AND_VAOC_EXITED',
                 'MEASURE_ONLY_VERIFIED_AND_VAOC_EXITED')):
-        result['operator_visible_text']=(str(result.get('operator_visible_text') or '')+
-            ' Preprint optical reference unavailable.')
         return result
     pre=preprint_report.get('final_error_mm')
     post=final_result.get('final_xy_mm')
@@ -64,8 +62,6 @@ def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_
             or not isinstance(post,(tuple,list)) or len(post)!=2
             or any(type(x) not in (int,float) or not math.isfinite(x)
                    for x in list(pre)+list(post))):
-        result['operator_visible_text']=(str(result.get('operator_visible_text') or '')+
-            ' Preprint optical reference invalid.')
         return result
     previous=[float(x) for x in pre]
     present=[float(x) for x in post]
