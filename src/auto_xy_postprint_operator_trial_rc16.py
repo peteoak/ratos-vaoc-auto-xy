@@ -9,6 +9,7 @@ no automatic rehome, correction, forced motor enable or print bypass.
 Native RatOS VAOC entry and finished-object travel need owner qualification.
 """
 import logging
+import math
 import hmac
 import hashlib
 from pathlib import Path
@@ -32,6 +33,62 @@ class PostprintRefusal(RuntimeError):
 
 def require(condition,reason):
     if not condition:raise PostprintRefusal(reason)
+
+def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_verified):
+    """Non-motion diagnostic; append REAL preprint optical XY to final result.
+
+    A printed-part comparison is useful even if a rehome occurred, but a
+    difference across two unverified homing epochs is NOT proved thermal
+    drift. The fresh successful final-only observation is never discarded
+    because a historical preprint report is missing or malformed.
+    """
+    if not isinstance(final_result,dict) or final_result.get('status') not in (
+            'FINAL_ALIGNMENT_IN_TOLERANCE',
+            'FINAL_ALIGNMENT_OUT_OF_TOLERANCE','UNSTABLE'):
+        return final_result
+    result=dict(final_result)
+    result['preprint_reference_available']=False
+    result['preprint_reference_status']='MISSING_OR_INVALID'
+    result['alignment_change_mm']=None
+    result['drift_since_print_start_mm']=None
+    if not isinstance(preprint_report,dict) or preprint_report.get('mode')!='PRINT' or (
+            preprint_report.get('status') not in (
+                'CALIBRATED_AND_VAOC_EXITED',
+                'MEASURE_ONLY_VERIFIED_AND_VAOC_EXITED')):
+        result['operator_visible_text']=(str(result.get('operator_visible_text') or '')+
+            ' Preprint optical reference unavailable.')
+        return result
+    pre=preprint_report.get('final_error_mm')
+    post=final_result.get('final_xy_mm')
+    if (not isinstance(pre,(tuple,list)) or len(pre)!=2
+            or not isinstance(post,(tuple,list)) or len(post)!=2
+            or any(type(x) not in (int,float) or not math.isfinite(x)
+                   for x in list(pre)+list(post))):
+        result['operator_visible_text']=(str(result.get('operator_visible_text') or '')+
+            ' Preprint optical reference invalid.')
+        return result
+    previous=[float(x) for x in pre]
+    present=[float(x) for x in post]
+    difference=[present[i]-previous[i] for i in range(2)]
+    result['preprint_reference_available']=True
+    result['preprint_xy_mm']=previous
+    result['alignment_change_mm']=difference
+    result['preprint_reference_status']=('SAME_MONITORED_HOMING_EPOCH'
+        if reference_epoch_verified is True else 'HOMING_EPOCH_NOT_PROVEN')
+    result['preprint_baseline_comparable']=(reference_epoch_verified is True)
+    if reference_epoch_verified is True:
+        result['drift_since_print_start_mm']=list(difference)
+    # Print both observed XY values and the actual measured numerical
+    # difference. Do NOT call a difference drift without same-epoch proof.
+    label=('change' if reference_epoch_verified is True else
+           'difference (homing epoch unverified; NOT proven drift)')
+    result['operator_visible_text']=(
+        'AutoXY postprint '+str(result['status'])+
+        ' pre XY X=%+.5f Y=%+.5f mm; final XY X=%+.5f Y=%+.5f mm; '
+        '%s X=%+.5f Y=%+.5f mm. Normal RatOS END_PRINT follows.'%
+        (previous[0],previous[1],present[0],present[1],label,
+         difference[0],difference[1]))
+    return result
 
 class AutoXYPostprintRC16:
     """One-job inline G-code diagnostic, no native END_PRINT manipulation."""
@@ -769,6 +826,18 @@ class AutoXYPostprintRC16:
                 budget_seconds=min(
                     300.,max(30.,self.max_end_seconds-(
                         self.reactor.monotonic()-start))))
+            if result.get('status')!='NOT_RUN':
+                try:
+                    result=attach_prepost_xy_comparison(
+                        result,self._start_report,
+                        reference_epoch_verified=(
+                            self._startup_event is None
+                            and self._poststart_event is None
+                            and self.gate._reuse_motor_callbacks_ready is True))
+                except Exception:
+                    # A display-only comparison failure must never take
+                    # ownership of RatOS END_PRINT or erase verified final XY.
+                    logging.exception('AutoXY optional pre/post XY display error')
             if result.get('status')=='NOT_RUN':
                 gcmd.respond_info(
                     'AutoXY postprint NOT RUN: '+
