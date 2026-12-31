@@ -42,7 +42,13 @@ class Installer(unittest.TestCase):
         (self.base/'klipper/auto_xy_postprint_rc16.py').write_bytes(self.original)
         self.new={}
         for name,dest,old,new in m.SOURCES:
-            buf=(ROOT/name).read_bytes()
+            # This installer is an immutable *older* PR66/PR67 release.
+            # Keep its original camera version fixture even after the
+            # current branch fixes the later PR67 shipped camera helper.
+            fixture=('tests/fixtures/rc16_pr67_final_only_camera_original.py'
+                     if name=='src/auto_xy_postprint_final_only_camera_rc16.py'
+                     else name)
+            buf=(ROOT/fixture).read_bytes()
             self.assertEqual(m.blob(buf),new)
             self.new[dest]=buf
             if old is None:self.assertFalse((self.base/'klipper'/dest).exists())
