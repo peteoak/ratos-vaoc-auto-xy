@@ -140,7 +140,7 @@ class PR67OneFileUpgrade(unittest.TestCase):
             m.inspect()
         self.dest.write_bytes(self.previous)
         (self.base/'klipper/auto_xy_postprint_rc16.py').write_bytes(b'#owner edited')
-        with self.assertRaisesRegex(m.Refuse,'PR67_OPTIONAL_ADDON_NOT_EXACT_SOURCE'):
+        with self.assertRaisesRegex(m.Refuse,'UNKNOWN_OWNER_MODIFIED_POSTPRINT_SOURCE'):
             m.inspect()
         self.assertEqual(list(self.backups.iterdir()),[])
 
