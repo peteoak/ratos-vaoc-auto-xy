@@ -43,11 +43,13 @@ class PR67OneFileUpgrade(unittest.TestCase):
         write('workers/rc16_postprint_terminal_lab.py',worker)
         write('klipper/auto_xy_postprint_rc16.py',addon)
         for name,expected in m.OTHER_PR67_MODULES.items():
-            data=(ROOT/'src'/name).read_bytes()
+            data=(ROOT/('tests/fixtures/rc16_pr69_report_source.py'
+                         if name=='auto_xy_postprint_final_only_report_rc16.py'
+                         else 'src/'+name)).read_bytes()
             self.assertEqual(m.blob(data),expected)
             write('klipper/'+name,data)
         self.previous=(ROOT/'tests/fixtures/rc16_pr67_final_only_camera_original.py').read_bytes()
-        self.fixed=(ROOT/'src/auto_xy_postprint_final_only_camera_rc16.py').read_bytes()
+        self.fixed=(ROOT/'tests/fixtures/rc16_pr69_camera_source.py').read_bytes()
         self.assertEqual(m.blob(self.previous),m.SOURCES[0][2])
         self.assertEqual(m.blob(self.fixed),m.SOURCES[0][3])
         self.dest=write('klipper/auto_xy_postprint_final_only_camera_rc16.py',
