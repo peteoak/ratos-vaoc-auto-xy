@@ -39,8 +39,7 @@ class FakeGate:
         self.temp_guard_active=False
         self.base=[0.,0.,0.]
         self._vision_session_invalid=True  # Old camera epoch invalidated.
-        self._motion_x_zero={}
-        self._scale_axis_baselines={}
+        # Production RC15 dev6 controller has neither experimental field.
         self._protected_session={
             'phase':'FINISHING','invalid':False,
             'filename':'__AutoXY_RC16_abcd.gcode',
@@ -137,6 +136,8 @@ class FinalOnlyCamera(unittest.TestCase):
             result=execute_final_only_postprint_measurements(
                 self.gate,None,self.guard,max_seconds=90.)
         self.assertEqual(result['status'],'OBSERVED_FINAL_ONLY')
+        self.assertFalse(hasattr(self.gate,'_motion_x_zero'))
+        self.assertFalse(hasattr(self.gate,'_scale_axis_baselines'))
         self.assertEqual(self.gate.actions,[' _NONE_'] if False else
                          ['_VAOC_START','_VAOC_END'])
         self.assertFalse(self.gate.native_vaoc)
@@ -179,6 +180,37 @@ class FinalOnlyCamera(unittest.TestCase):
         with self.assertRaisesRegex(PostPrintCameraRefused,'Original protected'):
             read_verified_final_context(self.gate,self.guard)
         self.assertFalse(self.gate.actions)
+
+    def test_gate_attr_contract_matches_authoritative_controller(self):
+        source=(ROOT/'src/auto_xy_gate.py').read_text()
+        from auto_xy_postprint_final_only_camera_rc16 import REQUIRED_GATE_ATTRS
+        self.assertNotIn('_motion_x_zero',REQUIRED_GATE_ATTRS)
+        self.assertNotIn('_scale_axis_baselines',REQUIRED_GATE_ATTRS)
+        for field in REQUIRED_GATE_ATTRS:
+            self.assertIn(field,source)
+        self.assertFalse(hasattr(self.gate,'_motion_x_zero'))
+        self.assertFalse(hasattr(self.gate,'_scale_axis_baselines'))
+
+    def test_state_restored_after_success_without_inventing_attrs(self):
+        before=(self.gate.report,self.gate.directory,self.gate.phase,
+                self.gate.ensure_ok)
+        fake_evidence=[
+            {'t0_sha256':'a'*64,'t1_sha256':'b'*64,
+             'completed_monotonic_s':1.},
+            {'t0_sha256':'c'*64,'t1_sha256':'d'*64,
+             'completed_monotonic_s':2.},
+        ]
+        with patch('auto_xy_postprint_final_only_camera_rc16._collect_captures',
+                   return_value=(fake_evidence,['camera_image']*12)):
+            result=execute_final_only_postprint_measurements(
+                self.gate,None,self.guard,max_seconds=90.)
+        self.assertEqual(result['status'],'OBSERVED_FINAL_ONLY')
+        self.assertEqual(self.gate.report,before[0])
+        self.assertEqual(self.gate.directory,before[1])
+        self.assertEqual(self.gate.phase,before[2])
+        self.assertIs(self.gate.ensure_ok,before[3])
+        self.assertFalse(hasattr(self.gate,'_motion_x_zero'))
+        self.assertFalse(hasattr(self.gate,'_scale_axis_baselines'))
 
     def test_python39_and_no_offset_write_commands(self):
         data=(ROOT/'src/auto_xy_postprint_final_only_camera_rc16.py').read_text()
