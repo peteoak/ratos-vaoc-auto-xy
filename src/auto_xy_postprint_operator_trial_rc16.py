@@ -34,6 +34,135 @@ class PostprintRefusal(RuntimeError):
 def require(condition,reason):
     if not condition:raise PostprintRefusal(reason)
 
+def _camera_vector_mm(matrix,delta):
+    """Convert stationary-camera pixel displacement to signed XY mm."""
+    if not isinstance(matrix,(tuple,list)) or len(matrix)!=2:
+        raise ValueError('Camera matrix unavailable')
+    rows=[]
+    for row in matrix:
+        if not isinstance(row,(list,tuple)) or len(row)!=2 or any(
+                type(x) not in (int,float) or not math.isfinite(x)
+                for x in row):
+            raise ValueError('Invalid camera matrix row')
+        rows.append([float(x) for x in row])
+    a,b=rows
+    det=a[0]*b[1]-a[1]*b[0]
+    if not math.isfinite(det) or abs(det)<=100:
+        raise ValueError('Camera transform singular')
+    return [(delta[0]*b[1]-a[1]*delta[1])/det,
+            (a[0]*delta[1]-delta[0]*b[0])/det]
+
+
+def _camera_point(value):
+    if not isinstance(value,(list,tuple)) or len(value)!=2 or any(
+            type(x) not in (float,int) or not math.isfinite(x)
+            for x in value):
+        raise ValueError('Camera nozzle centre not finite')
+    return [float(x) for x in value]
+
+
+def _original_preprint_centres_px(report):
+    """Last independently VERIFIED preprint T0/T1/T0 camera measurement.
+
+    Never assume the first camera images in calibration form the original
+    print-start reference: use the final report measurement whose numerical
+    XY error equals the persisted final_error_mm for THIS protected print.
+    """
+    measured=report.get('measurements')
+    captures=report.get('captures')
+    verified=_camera_point(report.get('final_error_mm'))
+    if not isinstance(measured,list) or not isinstance(captures,list):
+        raise ValueError('Preprint image evidence unavailable')
+    matches=[m for m in measured if isinstance(m,dict)
+             and isinstance(m.get('label'),str)
+             and isinstance(m.get('error_mm'),(list,tuple))
+             and len(m['error_mm'])==2
+             and all(type(v) in (int,float) and math.isfinite(v)
+                     for v in m['error_mm'])
+             and max(abs(float(m['error_mm'][i])-verified[i])
+                     for i in (0,1))<=0.00001]
+    if not matches:
+        raise ValueError('No matching verified preprint camera measurement')
+    label=matches[-1]['label']
+    points=[]
+    for tag,tool in (('t0_start',0),('t1',1),('t0_return',0)):
+        pair=[]
+        for suffix in ('a','b'):
+            items=[c for c in captures if isinstance(c,dict)
+                   and c.get('label')==label+'_'+tag+'_'+suffix
+                   and c.get('tool')==tool]
+            if len(items)!=1:
+                raise ValueError('Preprint nozzle images are incomplete')
+            pair.append(_camera_point(items[0].get('center_px')))
+        points.append([(pair[0][i]+pair[1][i])/2. for i in (0,1)])
+    return {
+        't0_px':[(points[0][i]+points[2][i])/2. for i in (0,1)],
+        't1_px':points[1],
+    }
+
+
+def _detailed_tool_position_message(result,preprint_report):
+    """Enhance verified final report with per-tool positions in T0-origin mm.
+
+    Never substitute printer machine XYZ, saved offsets or the camera
+    control point for measured optical tool locations.
+    """
+    try:
+        post=result['postprint_tool_centres_px']
+        if not isinstance(post,dict) or post.get(
+                'coordinate_frame')!='STATIONARY_CAMERA_PIXELS' or post.get(
+                'independent_measurements')!=2:
+            return None
+        pre=_original_preprint_centres_px(preprint_report)
+        matrix=preprint_report.get('camera_transform')
+        baseline=_camera_point(result['preprint_xy_mm'])
+        final=_camera_point(result['final_xy_mm'])
+        origin=_camera_point(pre['t0_px'])
+        t1_pre=_camera_vector_mm(matrix,[
+            pre['t1_px'][i]-origin[i] for i in range(2)])
+        t0_post=_camera_vector_mm(matrix,[
+            _camera_point(post['t0_px'])[i]-origin[i] for i in range(2)])
+        t1_post=_camera_vector_mm(matrix,[
+            _camera_point(post['t1_px'])[i]-origin[i] for i in range(2)])
+        relative=[t1_post[i]-t0_post[i] for i in (0,1)]
+        # The independent accepted camera measurement MUST corroborate the
+        # reconstructed positions. Otherwise don't print false coordinates.
+        if (max(abs(t1_pre[i]-baseline[i]) for i in (0,1))>.010
+                or max(abs(relative[i]-final[i]) for i in (0,1))>.010):
+            return None
+        result['camera_origin']='VERIFIED_PREPRINT_T0_POSITION'
+        result['nozzle_positions_relative_to_preprint_t0_mm']={
+            'original_t0':[0.,0.],
+            'preprint_t1':t1_pre,
+            'postprint_t0':t0_post,
+            'postprint_t1':t1_post,
+        }
+        result['t0_position_change_mm']=list(t0_post)
+        result['t1_position_change_mm']=[
+            t1_post[i]-t1_pre[i] for i in (0,1)]
+        prefix='AutoXY postprint '+str(result['status'])
+        epoch=(('same monitored homing epoch; observed alignment change')
+            if result.get('preprint_baseline_comparable') is True
+            else 'homing epoch unverified; alignment difference NOT proven drift')
+        fmt=lambda pt:'X=%+.5f Y=%+.5f mm'%(pt[0],pt[1])
+        return (
+            prefix+
+            '\nCamera position reference: PREPRINT T0 = X=0 Y=0 mm '
+            '(optical XY origin, NOT machine XYZ).'+
+            '\nBEFORE print: T0 '+fmt([0.,0.])+'; T1 '+fmt(t1_pre)+
+            '\nAFTER print:  T0 '+fmt(t0_post)+'; T1 '+fmt(t1_post)+
+            '\nT0 movement from original: '+fmt(t0_post)+
+            '\nT1 movement from original: '+fmt(result['t1_position_change_mm'])+
+            '\nT1 minus T0 nozzle offset: BEFORE '+fmt(baseline)+
+            '; AFTER '+fmt(final)+
+            '\nT1/T0 alignment difference: '+fmt(result['alignment_change_mm'])+
+            ' ('+epoch+').'+
+            '\nNormal RatOS END_PRINT follows.'
+        )
+    except (KeyError,TypeError,ValueError,OverflowError):
+        return None
+
+
 def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_verified):
     """Non-motion diagnostic; append REAL preprint optical XY to final result.
 
@@ -84,6 +213,9 @@ def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_
         '%s X=%+.5f Y=%+.5f mm. Normal RatOS END_PRINT follows.'%
         (previous[0],previous[1],present[0],present[1],label,
          difference[0],difference[1]))
+    detailed=_detailed_tool_position_message(result,preprint_report)
+    if detailed is not None:
+        result['operator_visible_text']=detailed
     return result
 
 class AutoXYPostprintRC16:
@@ -841,7 +973,7 @@ class AutoXYPostprintRC16:
                     '. Continuing ORIGINAL RatOS END_PRINT.')
             else:
                 gcmd.respond_info(str(result.get(
-                    'operator_visible_text','Final alignment result unavailable'))[:340])
+                    'operator_visible_text','Final alignment result unavailable'))[:1600])
         except Exception as err:
             result={'status':'NOT_RUN','reason':str(err)[:220],
                     'measurement_type':'ABSOLUTE_FINAL_NOZZLE_XY',
