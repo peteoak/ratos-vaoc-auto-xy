@@ -25,7 +25,7 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 REPO='peteoak/ratos-vaoc-auto-xy'
-REV='6edc4d46c99b4ff19e947fae02146c79328b14ec'
+REV='57df69e926494f682a693f0e71cc17f12cbcea32'
 BASE=Path('/home/pi/auto_xy')
 BACKUPS=Path('/home/pi/AutoXY_Postprint_RC16_Backups')
 MOONRAKER='http://127.0.0.1:7125'
@@ -38,7 +38,7 @@ SOURCES=(
  ('src/auto_xy_postprint_operator_trial_rc16.py',
   'auto_xy_postprint_rc16.py',
   '07f1a4e7ce3b410f91cfbee54fac1f77bd1ddc12',
-  'a56cd809814b53c7aa6bc832b355481174d6ac6e'),
+  '68509937a853da3c90598d09fbe69fa02cccf8a1'),
  ('src/auto_xy_postprint_user_end_hook_rc16.py',
   'auto_xy_postprint_user_end_hook_rc16.py',None,
   'e752378fb7712c05398cb7413618355e03e894eb'),
