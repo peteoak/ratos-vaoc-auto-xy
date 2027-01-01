@@ -341,21 +341,21 @@ def _append_chamber_vaoc_elapsed_evidence(result,preprint_report):
         }
         label=('%dh %dm %ds'%(
             int(elapsed_s//3600),int(elapsed_s%3600//60),int(elapsed_s%60)))
-        line=('\\nTime between VAOC camera measurements: '+label+
+        line=('\nTime between VAOC camera measurements: '+label+
               ' (final preprint T1 image to first postprint T1 image).')
         if same_sensor:
             after=result['vaoc_chamber_time_evidence']['postprint_chamber_actual_c']
             delta=result['vaoc_chamber_time_evidence']['chamber_change_c']
-            line+=('\\nChamber air temperature (%s): BEFORE %.1f C; '
+            line+=('\nChamber air temperature (%s): BEFORE %.1f C; '
                    'AFTER %.1f C; change %+.1f C. '
                    'Recorded, not temperature-stabilised.'%
                    (prech['sensor'],prech['actual_c'],after,delta))
         else:
-            line+=('\\nChamber air temperature: unavailable or sensor '
+            line+=('\nChamber air temperature: unavailable or sensor '
                    'identity changed; no chamber drift conclusion.')
         prior=result.get('operator_visible_text')
         if isinstance(prior,str):
-            tail='\\nNormal RatOS END_PRINT follows.'
+            tail='\nNormal RatOS END_PRINT follows.'
             if tail in prior:
                 result['operator_visible_text']=prior.replace(tail,line+tail)
             else:
