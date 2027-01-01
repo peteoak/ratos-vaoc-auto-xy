@@ -3,7 +3,7 @@
 # GPLv3-compatible extension: no third-party dependencies in Klipper Python.
 # Camera/OpenCV execution occurs in a separate venv subprocess while the
 # Klipper reactor is yielded, so MCU communications remain serviced.
-import json, math, os, subprocess, time, logging, sys, csv, io, html, re
+import json, math, os, subprocess, time, logging, sys, csv, io, html
 
 RELEASE_VERSION = "0.5.0-rc16-dev1"
 
@@ -2603,89 +2603,33 @@ class AutoXYGate:
             self._protected_inside_gate=False
 
     def _protected_failure_description(self):
-        """Display-only actual cause and measured values of held AutoXY failure.
-
-        All authority to retry, accept manual VAOC, or continue the print
-        stays in the existing protected recovery state machine. This method
-        never changes an offset, retry flag, phase, or print permission.
-        """
-        session=getattr(self,'_protected_session',None) or {}
-        report=getattr(self,'report',None) or {}
-        reason=str(session.get('reason') or report.get('error') or '').strip()
-        reason=reason.replace('\r',' ').replace('\n',' ')
-        reason=' '.join(reason.split())[:220]
-        if not reason:
-            return 'AutoXY did not establish verified nozzle alignment; see private report.'
-
-        match=re.match(r'^Camera scale fit/zero repeatability failed '
-                       r'\(([-+0-9.eE]+)/([-+0-9.eE]+) mm\)',reason)
-        if match:
-            try:
-                fit=float(match.group(1))
-                gap=float(match.group(2))
-                tolerance=float(self.tol)
-                if all(math.isfinite(v) and 0<=v<10 for v in (fit,gap,tolerance)):
-                    calib=report.get('calibrations')
-                    tool=None
-                    if isinstance(calib,list) and calib:
-                        last=calib[-1]
-                        if isinstance(last,dict) and last.get('tool') in (0,1):
-                            tool='T%d; '%last['tool']
-                    fit_status='PASS' if fit<=tolerance else 'FAIL'
-                    zero_status='PASS' if gap<=tolerance else 'FAIL'
-                    return (
-                        'Camera scale calibration: %sfit %.4f mm %s, '
-                        'zero-position agreement %.4f mm %s; '
-                        'limit %.4f mm for each. %s'
-                        'Zero agreement tests camera/axis repeatability, '
-                        'NOT T0-to-T1 nozzle alignment. Automatic verification '
-                        'was refused; inspect nozzle view and positioning.'
-                        % (tool or '',fit,fit_status,gap,zero_status,tolerance,''))
-            except (ValueError,OverflowError,TypeError):
-                pass
-
+        """Display-only explanation. Never influences a recovery/print safety decision."""
+        s=self._protected_session or {}
+        reason=str(s.get('reason') or '')
         if reason.startswith('MEASURE_ONLY alignment outside tolerance'):
+            report=getattr(self,'report',None) or {}
             readings=report.get('measure_only_results_mm')
             if isinstance(readings,list) and len(readings)>=2:
                 try:
                     a,b=readings[-2:]
                     if all(isinstance(t,(list,tuple)) and len(t)>=2 for t in (a,b)):
-                        vals=[float(a[0]),float(a[1]),float(b[0]),float(b[1])]
-                        if all(math.isfinite(v) and abs(v)<10 for v in vals):
-                            return ('Two camera measurements disagreed or exceeded '
-                                    'alignment limit: X=%.4f/%.4f mm, '
-                                    'Y=%.4f/%.4f mm. %s'
-                                    % (vals[0],vals[2],vals[1],vals[3],reason[:95]))
+                        values=[float(a[0]),float(a[1]),float(b[0]),float(b[1])]
+                        if all(math.isfinite(v) and abs(v)<10 for v in values):
+                            return ('Camera measured the nozzles but the alignment was outside tolerance or unstable. '
+                                    'X=%.4f/%.4f mm; Y=%.4f/%.4f mm. No automatic offsets were written.'
+                                    % (values[0],values[2],values[1],values[3]))
                 except (TypeError,ValueError,OverflowError):
                     pass
+            return 'Camera measured the nozzles, but alignment was outside tolerance or unstable. No automatic offsets were written.'
         if reason.startswith('Camera/nozzle detection failed at '):
-            return ('Camera nozzle detection: '+reason+
-                    '. Possible nozzle occlusion, lighting, or changed '
-                    'camera registration; physical cause unconfirmed.')
+            return 'Camera nozzle registration failed. Check nozzle condition and camera visibility; do not move the carriage while held.'
+        if reason.startswith('Camera scale fit/zero repeatability failed'):
+            return 'Camera scale or position repeatability failed; alignment was not verified.'
         if reason.startswith('Initial toolshift settling failed'):
-            return 'Tool-change repeatability: '+reason
+            return 'Nozzle seating did not stabilise; alignment was not verified.'
         if reason.startswith('Verification limit reached'):
-            return 'Nozzle alignment confirmation: '+reason
-        if reason.startswith('Camera return/scatter exceeds tolerance'):
-            return 'Camera return or scatter: '+reason
-        # Never conceal a precise error behind generic advice. The raw
-        # diagnostic may be long; keep Mainsail prompt single-line safe.
-        return 'AutoXY calibration stopped: '+reason
-
-    def _protected_retry_explanation(self):
-        """Display why operator has retry vs native VAOC, never grant retry."""
-        session=getattr(self,'_protected_session',None) or {}
-        if session.get('phase')=='RETRY_REQUIRED':
-            return ('One guarded automatic retry is available. The original '
-                    'print remains held; choose Retry or native manual VAOC.')
-        if session.get('phase')=='MANUAL_REQUIRED':
-            if session.get('retry_used'):
-                return ('The one-time automatic retry was already attempted. '
-                        'Native manual VAOC is required for this held print.')
-            return ('No safely verified one-time automatic retry is available '
-                    'for this failure state. Use native manual VAOC or cancel; '
-                    'the original print stays held.')
-        return 'Recovery state is '+str(session.get('phase') or 'UNKNOWN')[:32]+'.'
+            return 'The camera could not confirm nozzle alignment within the allowed verification checks.'
+        return 'AutoXY did not verify nozzle alignment. Review the console/report before continuing.'
 
     def _protected_prompt(self, page):
         # UI messages are advisory only; never authorize calibration or resume.
@@ -2694,7 +2638,6 @@ class AutoXYGate:
             emit('// action:prompt_begin AutoXY calibration retry available')
             emit('// action:prompt_text Original print HELD after heatsoak. No print was cancelled.')
             emit('// action:prompt_text '+self._protected_failure_description())
-            emit('// action:prompt_text '+self._protected_retry_explanation())
             emit('// action:prompt_text Retry AutoXY once or use native manual VAOC.')
             emit('// action:prompt_text Do NOT use normal RESUME or M24.')
             emit('// action:prompt_button Start native VAOC instead|AUTOXY_MANUAL_START|secondary')
@@ -2704,7 +2647,6 @@ class AutoXYGate:
             emit('// action:prompt_begin AutoXY manual VAOC required')
             emit('// action:prompt_text Original print HELD after heatsoak; do not use normal RESUME or M24.')
             emit('// action:prompt_text '+self._protected_failure_description())
-            emit('// action:prompt_text '+self._protected_retry_explanation())
             emit('// action:prompt_text Start native RatOS VAOC. This prompt will close so you can use its controls.')
             emit('// action:prompt_text Stay with the heated printer. Cancel if you cannot safely finish.')
             emit('// action:prompt_button Cancel held print|CANCEL_PRINT|error')
