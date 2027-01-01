@@ -112,6 +112,15 @@ class TestMatchedThermal(unittest.TestCase):
             self.x._match_preprint_camera_temps(100.)
         self.assertEqual(self.commands,[])
 
+    def test_original_camera_poses_drifting_refuse_postprint_comparison(self):
+        snapshots=self.x._start_report['measurements'][-1][
+            'camera_pose_temperature_samples_c']
+        snapshots[0]['actual_c'][0]=118.
+        with self.assertRaisesRegex(app.PostprintRefusal,
+                                    'preprint camera temperatures were unstable'):
+            self.x._match_preprint_camera_temps(100.)
+        self.assertEqual(self.commands,[])
+
     def test_preprint_nozzle_mismatch_rejected(self):
         self.x._start_report=capture(124.,130.)
         with self.assertRaisesRegex(app.PostprintRefusal,
