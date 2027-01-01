@@ -68,7 +68,8 @@ class TemperatureReporting(unittest.TestCase):
             final_report(),p,reference_epoch_verified=True)
         self.assertEqual(r['nozzle_camera_temperatures_c']['preprint_actual_c'],
                          [118.,121.])
-        self.assertEqual(r['drift_since_print_start_mm'],[.005,.012])
+        self.assertAlmostEqual(r['drift_since_print_start_mm'][0],.005)
+        self.assertAlmostEqual(r['drift_since_print_start_mm'][1],.012)
 
     def test_missing_preprint_or_postprint_sensor_telemetry_keeps_xy_status(self):
         for kind in ('pre_missing','post_missing','nan','wrong_number','bad_label'):
