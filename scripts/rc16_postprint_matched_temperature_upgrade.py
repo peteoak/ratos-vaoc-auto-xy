@@ -65,13 +65,13 @@ PR72_ADDON=(
  'src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py',
  'auto_xy_postprint_rc16.py',
  'cda3a9c3f3a576b12d817843830e4522f663f5eb',
- 'bf0e5f23d0a05e6e0c0915964cf75a5af8793408',
+ '05f607e00ed80ce775a399f2dedb858819666808',
 )
 PR73_ADDON=(
  'src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py',
  'auto_xy_postprint_rc16.py',
  '2eab21c5f5d6034497ff30122c0998c567e69f55',
- 'bf0e5f23d0a05e6e0c0915964cf75a5af8793408',
+ '05f607e00ed80ce775a399f2dedb858819666808',
 )
 SOURCES=()
 OTHER_PR67_MODULES={
