@@ -10,7 +10,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location(
-    'rc16_installed_fault_popup',ROOT/'src/auto_xy_gate.py')
+    'rc16_installed_fault_popup',ROOT/'src/auto_xy_gate_rc16.py')
 gate=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
@@ -94,7 +94,7 @@ class RecoveryDetails(unittest.TestCase):
     def test_no_hard_failure_or_print_gate_behavior_changes(self):
         # Verify the authorized print path is only described, never called
         # from the new display helpers.
-        source=(ROOT/'src/auto_xy_gate.py').read_text()
+        source=(ROOT/'src/auto_xy_gate_rc16.py').read_text()
         tree=ast.parse(source,feature_version=(3,9))
         controller=next(n for n in tree.body if
                         isinstance(n,ast.ClassDef) and n.name=='AutoXYGate')
