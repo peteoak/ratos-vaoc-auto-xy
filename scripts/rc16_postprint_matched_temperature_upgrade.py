@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """AutoXY RC16 opt-in postprint T0/T1 camera temperature matching.
 
-One-file exact PR73 addon upgrade that reuses existing AutoXY
+One-call PR72/PR73 source-pinned upgrade: one or two files that reuses existing AutoXY
 thermal_fixed_t0/t1 (in fixed mode), thermal stability band/seconds/wait
 and camera nozzle target/actual caps. Actual preprint verified T0/T1
 thermistor readings are always the postprint camera comparison references;
 stability and the six postprint camera readings must match those values.
 
-Only already source-verified PR73 camera+chamber gate variants accepted.
-No original controller/handoff/worker/macro/print-G-code/offset changes.
+Only reviewed PR72 or PR73 camera/chamber source variants accepted.
+PR72 receives PR73's chamber gate; existing PR73 retains its exact controller. No protected handoff/worker/macro/print-G-code/offset changes.
 The existing RatOS END_PRINT still parks and switches motors off. A
 timeout or mismatch skips the optional optical check and allows the
 original END_PRINT to proceed; temporary hotends switch off in finally.
@@ -47,17 +47,33 @@ LAST_RECEIPT=None
 # an owner-customized controller or lose the tested popup fix.
 # Recognize both PR73 controller variants, preserving the operator's
 # installed recovery-popup choice. No gate source changes.
-GATE_BLOBS=(
- 'ec3150ae356d3dbc8d129fc0b82bbb8b37fee727',
- 'cc6049f939ffe13e991fc94e99a7202c67464258',
+# Exact supported installed source combinations. From PR72 we upgrade
+# to PR73 chamber/time sensor gate AND thermally controlled postprint addon;
+# from already installed PR73 we update only the optional addon.
+# In both cases preserve the original vs PR71 recovery-popup gate variant.
+GATE_UPGRADES=(
+ ('src/auto_xy_gate_rc16_chamber_elapsed_evidence.py',
+  'auto_xy_gate.py',
+  'd38a1e7c3eefce62909ea7ca5a27bab036c523cb',
+  'ec3150ae356d3dbc8d129fc0b82bbb8b37fee727'),
+ ('src/auto_xy_gate_rc16_recovery_chamber_elapsed_evidence.py',
+  'auto_xy_gate.py',
+  'bfa73ea22a68da8a78d58337dbcdeed6aa0f8ff4',
+  'cc6049f939ffe13e991fc94e99a7202c67464258'),
 )
-SHARED_SOURCES=(
- ('src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py',
-  'auto_xy_postprint_rc16.py',
-  '2eab21c5f5d6034497ff30122c0998c567e69f55',
-  'bf0e5f23d0a05e6e0c0915964cf75a5af8793408'),
+PR72_ADDON=(
+ 'src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py',
+ 'auto_xy_postprint_rc16.py',
+ 'cda3a9c3f3a576b12d817843830e4522f663f5eb',
+ 'bf0e5f23d0a05e6e0c0915964cf75a5af8793408',
 )
-SOURCES=SHARED_SOURCES
+PR73_ADDON=(
+ 'src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py',
+ 'auto_xy_postprint_rc16.py',
+ '2eab21c5f5d6034497ff30122c0998c567e69f55',
+ 'bf0e5f23d0a05e6e0c0915964cf75a5af8793408',
+)
+SOURCES=()
 OTHER_PR67_MODULES={
  'auto_xy_postprint_final_only_camera_rc16.py':
      '067d1f6dda29b888dd0973636a3d40e74405bcca',
@@ -230,12 +246,49 @@ def live(expect_new=False):
     return {'status':'FINAL_ONLY_NATIVE_HOOK_IDLE_GUARDED'
                      if expect_new else 'ORIGINAL_PR62_IDLE_GUARDED'}
 def select_gate_variant():
-    """Only exact PR73 or PR73+PR71 controller already installed."""
-    data,_mode=read(BASE/'klipper/auto_xy_gate.py')
-    current=blob(data)
-    need(current in GATE_BLOBS,'PR73_TEMPERATURE_GATE_NOT_INSTALLED')
-    return current
+    """Select a COMPLETE known installed PR72, PR73 or new code state.
 
+    Never accept half-upgraded source or an unknown user-modified gate.
+    """
+    global SOURCES
+    gate=blob(read(BASE/'klipper/auto_xy_gate.py')[0])
+    addon=blob(read(BASE/'klipper/auto_xy_postprint_rc16.py')[0])
+    for upgrade in GATE_UPGRADES:
+        if gate==upgrade[2] and addon==PR72_ADDON[2]:
+            SOURCES=(upgrade,PR72_ADDON)
+            return 'PR72_NEEDS_GATE_AND_POSTPRINT'
+        if gate==upgrade[3] and addon in (
+                PR73_ADDON[2],PR73_ADDON[3]):
+            SOURCES=(PR73_ADDON,)
+            return 'PR73_POSTPRINT_ONLY'
+    raise Refuse('UNRECOGNIZED_OR_PARTIAL_PR72_PR73_SOURCE_STATE')
+
+
+def select_receipt_sources(doc):
+    """Reconstruct source order and hashes from the PRIVATE original receipt.
+
+    Required because a PR72->new 2-file transaction runs as PR73->new
+    1-file after it restarts. Restoration must still include the original
+    gate and original addon, never a guessed new baseline.
+    """
+    global SOURCES
+    entries=doc.get('files')
+    need(isinstance(entries,dict),'INVALID_PRIVATE_RECEIPT_FILES')
+    allowed=(GATE_UPGRADES+(PR72_ADDON,PR73_ADDON))
+    paths=list(entries)
+    need(paths in (
+        ['auto_xy_gate.py','auto_xy_postprint_rc16.py'],
+        ['auto_xy_postprint_rc16.py']), 'UNKNOWN_PRIVATE_RECEIPT_FILE_SET')
+    chosen=[]
+    for dest in paths:
+        record=entries[dest]
+        need(isinstance(record,dict),'INVALID_PRIVATE_FILE_RECORD')
+        exact=[row for row in allowed if row[1]==dest and
+               row[2]==record.get('old_blob') and
+               row[3]==record.get('new_blob')]
+        need(len(exact)==1,'UNRECOGNIZED_PRIVATE_ORIGINAL_SOURCE_HASH')
+        chosen.append(exact[0])
+    SOURCES=tuple(chosen)
 
 def files():
     safedir(BASE);safedir(BASE/'klipper');safedir(BASE/'workers')
@@ -397,7 +450,7 @@ def install():
                 'operator_supervised_motion_available':True,
                 'camera_motion_authorized':False,
                 'physical_printer_tested':False,
-                'patched_component':'matched_postprint_optical_addon_only',
+                'patched_component':'matched_postprint_optional_addon_and_if_needed_chamber_gate',
                 'receipt':str(box/'receipt.json')}
     except Exception as exc:
         doc['phase']='INSTALL_FAILED'
@@ -421,6 +474,7 @@ def rollback(path):
           'INSTALL_FAILED','BACKUP_COMPLETE','NEW_SOURCES_WRITTEN',
           'ORIGINAL_SOURCES_RESTORED'),
          'PRIVATE_RECEIPT_NOT_REVIEWED')
+    select_receipt_sources(doc)
     # Never recover across a known active print.
     live(expect_new=True)
     sudo_auth()
