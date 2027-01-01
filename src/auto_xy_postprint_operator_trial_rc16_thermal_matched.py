@@ -1154,23 +1154,28 @@ class AutoXYPostprintRC16:
                     and t+band<=self.gate.max_camera_nozzle_temp
                     for t in targets),
                 'Preprint camera targets exceed configured camera safety caps')
-        # Heater changes are made only after the terminal/end-hook guards
-        # are verified. The native END_PRINT will still control final
-        # nozzle shutdown; we also turn off heaters in our finally path.
+        target_deadline=begin+min(timeout,
+            self.max_end_seconds-90.-stable)
+        require(target_deadline>self.reactor.monotonic()+stable,
+                'Insufficient protected end-print time for heating and VAOC')
+        # Heater changes occur ONLY after authenticated native end hook.
+        # Motors remain enabled; the original END_PRINT still owns the
+        # final park and unconditional M84. Never persist these targets.
         self._postprint_heaters_touched=True
         for tool,target in enumerate(targets):
             self._final_watchdog()
             self.gcode.run_script_from_command('M104 T%d S%.2f'%(
                 tool,target))
-        target_deadline=begin+min(timeout,
-            self.max_end_seconds-90.-stable)
-        require(target_deadline>self.reactor.monotonic()+stable,
-                'Insufficient protected end-print time for heating and VAOC')
         stable_since=None
         while True:
             self._final_watchdog()
             now=self.reactor.monotonic()
-            states=self.gate.check_camera_temps()
+            # A just-finished print can be >200C. Read the temperatures
+            # while cooling, but NEVER call camera/photo actions until the
+            # real measured and target safety caps are met. check_camera_temps
+            # intentionally raises above the camera limit, so it is called
+            # only after the hot nozzles have cooled sufficiently.
+            states=self.gate.nozzle_states()
             actual=[float(states[k]['temperature']) for k in
                     ('extruder','extruder1')]
             current_targets=[float(states[k]['target']) for k in
@@ -1180,10 +1185,19 @@ class AutoXYPostprintRC16:
             require(all(abs(current_targets[i]-targets[i])<=.5
                         for i in (0,1)),
                     'Unexpected heater target change during postprint VAOC')
-            matched=(all(abs(actual[i]-reference[i])<=band and
+            within_camera_limits=(all(
+                actual[i]<=self.gate.max_camera_nozzle_temp and
+                current_targets[i]<=self.gate.max_camera_target_temp
+                for i in (0,1)))
+            matched=(within_camera_limits and
+                     all(abs(actual[i]-reference[i])<=band and
                          abs(actual[i]-targets[i])<=band for i in (0,1))
                      and abs(actual[0]-actual[1])<=pair)
             if matched:
+                # Explicit independent cap guard immediately before the
+                # stability timer can complete. Previous high hotend
+                # readings are allowed only while cooling, not for VAOC.
+                self.gate.check_camera_temps()
                 if stable_since is None:
                     stable_since=now
                 if now-stable_since>=stable:
