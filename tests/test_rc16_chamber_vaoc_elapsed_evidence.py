@@ -153,6 +153,69 @@ class ChamberSensorSampling(unittest.TestCase):
                 'sensor':'temperature_sensor chamber','actual_c':43.5})
             self.assertTrue(ast.parse((ROOT/'src'/name).read_text(),
                                       feature_version=(3,9)).body)
+    def test_measure_records_chamber_and_time_at_each_existing_camera_pose(self):
+        for name in ('auto_xy_gate_rc16_chamber_elapsed_evidence.py',
+                     'auto_xy_gate_rc16_recovery_chamber_elapsed_evidence.py'):
+            with self.subTest(name=name):
+                spec=importlib.util.spec_from_file_location(
+                    'chamber_pose_measure',ROOT/'src'/name)
+                mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+                gate=self._gate(mod,{'temperature_sensor chamber':41.5})
+                gate.camera_diagnostics_enabled=False
+                gate.tol=.030
+                gate.select=lambda tool:None
+                centers=iter([[640.,480.],[642.,481.],[640.,480.]])
+                gate.reference=lambda label:(next(centers),0.)
+                gate.nozzle_states=lambda:{
+                    'extruder':{'temperature':124.7,'target':125.},
+                    'extruder1':{'temperature':125.2,'target':125.}}
+                gate.sts=lambda sensor:(
+                    {'temperature':55.,'target':55.}
+                    if sensor=='heater_bed' else {})
+                gate.offsets=lambda:[0.,0.,0.]
+                events=[]
+                gate.record=lambda kind,**payload:events.append((kind,payload))
+                result=gate.measure([[300.,0.],[0.,300.]],'cycle_02')
+                self.assertAlmostEqual(result[0],2./300.,places=5)
+                self.assertEqual(len(events),1)
+                poses=events[0][1]['camera_pose_temperature_samples_c']
+                self.assertEqual([x['pose'] for x in poses],
+                                 ['t0_start','t1','t0_return'])
+                self.assertEqual([x['chamber_actual_c'] for x in poses],
+                                 [41.5]*3)
+                self.assertEqual([x['chamber_sensor'] for x in poses],
+                                 ['temperature_sensor chamber']*3)
+                stamps=[x['camera_pose_monotonic_s'] for x in poses]
+                self.assertTrue(all(isinstance(x,float) and x>0
+                                    for x in stamps))
+                self.assertTrue(stamps[0]<=stamps[1]<=stamps[2])
+                self.assertEqual(poses[1]['actual_c'],[124.7,125.2])
+
+    def test_measure_missing_air_sensor_does_not_block_optical_check(self):
+        spec=importlib.util.spec_from_file_location(
+            'missing_chamber_measure',
+            ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py')
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        gate=self._gate(mod,{'heater_generic chamber_heater':180.})
+        gate.camera_diagnostics_enabled=False;gate.tol=.030
+        gate.select=lambda tool:None
+        centers=iter([[640.,480.],[642.,481.],[640.,480.]])
+        gate.reference=lambda label:(next(centers),0.)
+        gate.nozzle_states=lambda:{
+            'extruder':{'temperature':125.,'target':125.},
+            'extruder1':{'temperature':125.,'target':125.}}
+        gate.sts=lambda sensor:{'temperature':55.,'target':55.}
+        gate.offsets=lambda:[0.,0.,0.]
+        events=[]
+        gate.record=lambda kind,**payload:events.append(payload)
+        xy=gate.measure([[300.,0.],[0.,300.]],'cycle_02')
+        self.assertAlmostEqual(xy[0],2./300.,places=5)
+        records=events[0]['camera_pose_temperature_samples_c']
+        self.assertTrue(all(row['chamber_actual_c'] is None
+                            for row in records))
+        self.assertTrue(all(row['camera_pose_monotonic_s']>0
+                            for row in records))
+
     def test_no_configured_air_sensor_reports_missing_not_heater_element(self):
         spec=importlib.util.spec_from_file_location(
             'chamber_missing',ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py')
