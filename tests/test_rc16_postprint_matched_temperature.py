@@ -96,6 +96,23 @@ class TestMatchedThermal(unittest.TestCase):
         self.assertEqual(proof['target_c'],[125.,125.])
         self.assertTrue(self.x._postprint_heaters_touched)
 
+    def test_actual_owner_97c_and_128c_nozzles_converge_to_125c(self):
+        def real_owner_state():
+            time_s=self.loop.now
+            return {
+                'extruder':{'temperature':97.2 if time_s<106 else 124.7,
+                            'target':125.},
+                'extruder1':{'temperature':127.9 if time_s<106 else 125.2,
+                             'target':125.}}
+        self.x.gate.nozzle_states=real_owner_state
+        self.x.gate.check_camera_temps=real_owner_state
+        ready=self.x._match_preprint_camera_temps(100.)
+        self.assertGreaterEqual(self.loop.now,111.)
+        self.assertEqual(ready['actual_ready_c'],[124.7,125.2])
+        self.assertEqual(ready['reference_actual_c'],[124.7,125.2])
+        self.assertEqual(self.commands,
+                         ['M104 T0 S125.00','M104 T1 S125.00'])
+
     def test_source_reference_must_be_final_verified_camera_reading(self):
         self.x._start_report=capture()
         self.x._start_report['measurements'][-1]['error_mm']=[.03,.04]
