@@ -163,6 +163,101 @@ def _detailed_tool_position_message(result,preprint_report):
         return None
 
 
+def _thermal_pose_snapshot(records,pose):
+    """Read actual sensor temperatures at an accepted camera pose only.
+
+    No heater target changes, no assumed equivalence with nozzle metal
+    temperature, and no substitution of later START_PRINT/END_PRINT values.
+    """
+    if not isinstance(records,(tuple,list)) or len(records)!=3:
+        return None
+    matches=[row for row in records if isinstance(row,dict)
+             and row.get('pose')==pose]
+    if len(matches)!=1:
+        return None
+    sample=matches[0]
+    actual=sample.get('actual_c')
+    target=sample.get('target_c')
+    if not (isinstance(actual,(tuple,list)) and len(actual)==2
+            and isinstance(target,(tuple,list)) and len(target)==2):
+        return None
+    values=list(actual)+list(target)
+    if (any(type(n) not in (int,float) or not math.isfinite(n)
+            or n<0 or n>350 for n in values)):
+        return None
+    return {'actual_c':[float(n) for n in actual],
+            'target_c':[float(n) for n in target]}
+
+
+def _append_camera_temperature_evidence(result,preprint_report):
+    """Display actual pre/post camera nozzle temperatures; never infer drift.
+
+    Preprint sample is the final accepted camera alignment for THIS print.
+    Postprint is the two independent final-only capture sets; use T1-pose
+    timestamps as comparable points (both nozzle sensors are read together).
+    """
+    try:
+        final_err=preprint_report['final_error_mm']
+        measurements=preprint_report['measurements']
+        if not (isinstance(measurements,list) and
+                isinstance(final_err,(tuple,list)) and len(final_err)==2):
+            return
+        accepted=[item for item in measurements if isinstance(item,dict)
+                  and isinstance(item.get('error_mm'),(tuple,list))
+                  and len(item['error_mm'])==2
+                  and all(type(a) in (int,float) and math.isfinite(a)
+                          and abs(a-float(b))<=1.e-5
+                          for a,b in zip(item['error_mm'],final_err))
+                  and isinstance(item.get('label'),str)]
+        if not accepted:
+            return
+        prior=_thermal_pose_snapshot(accepted[-1].get(
+            'camera_pose_temperature_samples_c'),'t1')
+        raw=result.get('postprint_camera_pose_temperature_samples_c')
+        if not isinstance(raw,(tuple,list)) or len(raw)!=2:
+            return
+        current=[_thermal_pose_snapshot(row,'t1') for row in raw]
+        if prior is None or any(row is None for row in current):
+            return
+        actual_pre=prior['actual_c']
+        actual_post=[sum(row['actual_c'][i] for row in current)/2.
+                     for i in range(2)]
+        target_pre=prior['target_c']
+        target_post=[sum(row['target_c'][i] for row in current)/2.
+                     for i in range(2)]
+        diff=[actual_post[i]-actual_pre[i] for i in range(2)]
+        spread=[abs(current[1]['actual_c'][i]-current[0]['actual_c'][i])
+                for i in range(2)]
+        result['nozzle_camera_temperatures_c']={
+            'preprint_actual_c':actual_pre,
+            'preprint_target_c':target_pre,
+            'postprint_actual_c':actual_post,
+            'postprint_target_c':target_post,
+            'postprint_two_cycle_spread_c':spread,
+            'actual_change_c':diff,
+            'sampling':'SENSOR_AT_T1_CAMERA_POSE',
+            'matched_temperature_confirmed':all(abs(d)<=2. for d in diff),
+        }
+        detail=( '\nNozzle sensor temperatures AT camera: '
+                'BEFORE T0 %.1f C T1 %.1f C; '
+                'AFTER T0 %.1f C T1 %.1f C; '
+                'change T0 %+.1f C T1 %+.1f C. '
+                'Postprint heaters OFF; thermal readings are evidence, '
+                'not proof of movement cause.'%
+                (actual_pre[0],actual_pre[1],actual_post[0],actual_post[1],
+                 diff[0],diff[1]))
+        text=result.get('operator_visible_text')
+        if isinstance(text,str):
+            tail='\nNormal RatOS END_PRINT follows.'
+            if tail in text:
+                result['operator_visible_text']=text.replace(tail,detail+tail)
+            else:
+                result['operator_visible_text']=text+detail
+    except (KeyError,IndexError,TypeError,ValueError,OverflowError):
+        # Optional display failure must not change already proven final XY.
+        return
+
+
 def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_verified):
     """Non-motion diagnostic; append REAL preprint optical XY to final result.
 
@@ -216,6 +311,7 @@ def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_
     detailed=_detailed_tool_position_message(result,preprint_report)
     if detailed is not None:
         result['operator_visible_text']=detailed
+    _append_camera_temperature_evidence(result,preprint_report)
     return result
 
 class AutoXYPostprintRC16:
