@@ -38,7 +38,7 @@ def after():
     return {'status':'FINAL_ALIGNMENT_IN_TOLERANCE',
             'final_xy_mm':[.011,.006],
             'operator_visible_text':(
-                'AutoXY postprint FINAL_ALIGNMENT_IN_TOLERANCE\\n'
+                'AutoXY postprint FINAL_ALIGNMENT_IN_TOLERANCE\n'
                 'Normal RatOS END_PRINT follows.'),
             'postprint_camera_pose_temperature_samples_c':[
                 poses(1050.+2*3600+75.,46.),
