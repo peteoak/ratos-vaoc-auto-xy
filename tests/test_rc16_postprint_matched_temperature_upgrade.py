@@ -81,7 +81,7 @@ class OneFileUpgrade(unittest.TestCase):
                 outcome=m.install()
                 self.assertEqual(outcome['status'],'NEW_RUNTIME_VERIFIED')
                 self.assertEqual(outcome['patched_component'],
-                                 'matched_postprint_optical_addon_only')
+                                 'matched_postprint_optional_addon_and_if_needed_chamber_gate')
                 self.assertEqual(self.addon.read_bytes(),self.after)
                 self.assertEqual(self.gate.read_bytes(),original_gate)
                 self.assertEqual(m.inspect()['status'],
@@ -99,9 +99,50 @@ class OneFileUpgrade(unittest.TestCase):
                 self.assertEqual(self.offset.read_bytes(),
                                  b'idex_xoffset=-0.127329409629779')
 
+    def test_one_call_upgrades_pr72_gate_and_addon_to_pr73_plus_match(self):
+        original_addon=(ROOT/'tests/fixtures/rc16_pr72_addon_source.py').read_bytes()
+        self.assertEqual(m.blob(original_addon),m.PR72_ADDON[2])
+        for old_gate,new_gate in (
+            ('src/auto_xy_gate_rc16_temperature_evidence.py',
+             'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py'),
+            ('src/auto_xy_gate_rc16_recovery_temperature_evidence.py',
+             'src/auto_xy_gate_rc16_recovery_chamber_elapsed_evidence.py')):
+            with self.subTest(gate=old_gate):
+                old_bytes=(ROOT/old_gate).read_bytes()
+                updated_bytes=(ROOT/new_gate).read_bytes()
+                self.gate.write_bytes(old_bytes)
+                self.addon.write_bytes(original_addon)
+                self.assertEqual(m.select_gate_variant(),
+                                 'PR72_NEEDS_GATE_AND_POSTPRINT')
+                self.assertEqual(len(m.SOURCES),2)
+                with patch.object(m,'downloads',return_value={
+                    'auto_xy_gate.py':updated_bytes,
+                    'auto_xy_postprint_rc16.py':self.after}):
+                    self.assertEqual(m.inspect()['status'],
+                                     'READY_FOR_MATCHED_POSTPRINT_TEMPERATURES')
+                    response=m.install()
+                    self.assertEqual(response['status'],'NEW_RUNTIME_VERIFIED')
+                    self.assertEqual(self.gate.read_bytes(),updated_bytes)
+                    self.assertEqual(self.addon.read_bytes(),self.after)
+                    self.assertEqual(len(json.loads(
+                        Path(response['receipt']).read_text())['files']),2)
+                    # A new invocation now sees PR73+matched source, so must
+                    # rebuild the old TWO-file restore plan from the receipt.
+                    self.assertEqual(m.select_gate_variant(),
+                                     'PR73_POSTPRINT_ONLY')
+                    self.assertEqual(m.inspect()['status'],
+                                     'POSTPRINT_MATCHED_TEMPERATURES_RUNTIME_VERIFIED')
+                    rolled=m.rollback(response['receipt'])
+                    self.assertEqual(rolled['status'],'ORIGINAL_RUNTIME_VERIFIED')
+                    self.assertEqual(rolled['files_restored'],2)
+                    self.assertEqual(self.gate.read_bytes(),old_bytes)
+                    self.assertEqual(self.addon.read_bytes(),original_addon)
+                    self.assertEqual(self.offset.read_bytes(),
+                                     b'idex_xoffset=-0.127329409629779')
+
     def test_unknown_gate_or_customized_addon_refused_before_backup(self):
         self.gate.write_bytes(b'#unknown')
-        with self.assertRaisesRegex(m.Refuse,'PR73_TEMPERATURE_GATE_NOT_INSTALLED'):
+        with self.assertRaisesRegex(m.Refuse,'UNRECOGNIZED_OR_PARTIAL_PR72_PR73_SOURCE_STATE'):
             m.select_gate_variant()
         self.gate.write_bytes((ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py').read_bytes())
         m.select_gate_variant()
@@ -127,8 +168,9 @@ class OneFileUpgrade(unittest.TestCase):
     def test_python39_and_exact_one_file_target(self):
         self.assertTrue(ast.parse(SCRIPT.read_text(),
                                   feature_version=(3,9)).body)
-        self.assertEqual(len(m.SOURCES),1)
-        self.assertEqual(m.SOURCES[0][1],'auto_xy_postprint_rc16.py')
+        self.assertEqual(len(m.PR73_ADDON),4)
+        self.assertEqual(m.PR73_ADDON[1],'auto_xy_postprint_rc16.py')
+        self.assertEqual(len(m.GATE_UPGRADES),2)
         self.assertNotIn('printer.cfg',repr(m.SOURCES))
         self.assertNotIn('SAVE_VARIABLE VARIABLE=',SCRIPT.read_text())
 
