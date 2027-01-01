@@ -43,8 +43,8 @@ class OneFileUpgrade(unittest.TestCase):
         self.addon=self.base/'klipper/auto_xy_postprint_rc16.py'
         self.before=(ROOT/'tests/fixtures/rc16_pr73_addon_original.py').read_bytes()
         self.after=(ROOT/'src/auto_xy_postprint_operator_trial_rc16_thermal_matched.py').read_bytes()
-        self.assertEqual(m.blob(self.before),m.SOURCES[0][2])
-        self.assertEqual(m.blob(self.after),m.SOURCES[0][3])
+        self.assertEqual(m.blob(self.before),m.PR73_ADDON[2])
+        self.assertEqual(m.blob(self.after),m.PR73_ADDON[3])
         self.addon.write_bytes(self.before)
         self.gate=self.base/'klipper/auto_xy_gate.py'
         self.offset=Path(t.name)/'offsets.txt'
