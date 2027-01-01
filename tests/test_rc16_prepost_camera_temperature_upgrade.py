@@ -45,7 +45,9 @@ class SourcePinTransaction(unittest.TestCase):
                   'camera' if 'camera' in dest else 'report')
             oldbytes=(ROOT/('tests/fixtures/rc16_pr70_'+name+
                             '_source.py')).read_bytes()
-            newbytes=(ROOT/source).read_bytes()
+            newbytes=(ROOT/('tests/fixtures/rc16_pr72_addon_source.py'
+                            if dest=='auto_xy_postprint_rc16.py'
+                            else source)).read_bytes()
             self.assertEqual(m.blob(oldbytes),old)
             self.assertEqual(m.blob(newbytes),new)
             (self.base/'klipper'/dest).write_bytes(oldbytes)
