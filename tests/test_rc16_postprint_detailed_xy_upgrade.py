@@ -47,7 +47,7 @@ class PR69ThreeFileUpgrade(unittest.TestCase):
             self.assertEqual(m.blob(data),expected)
             write('klipper/'+name,data)
         self.previous=(ROOT/'tests/fixtures/rc16_pr69_addon_source.py').read_bytes()
-        self.fixed=(ROOT/'src/auto_xy_postprint_operator_trial_rc16.py').read_bytes()
+        self.fixed=(ROOT/'tests/fixtures/rc16_pr70_addon_source.py').read_bytes()
         self.assertEqual(m.blob(self.previous),m.SOURCES[0][2])
         self.assertEqual(m.blob(self.fixed),m.SOURCES[0][3])
         self.dest=write('klipper/auto_xy_postprint_rc16.py',
@@ -57,7 +57,8 @@ class PR69ThreeFileUpgrade(unittest.TestCase):
             original=(ROOT/('tests/fixtures/rc16_pr69_camera_source.py'
                            if 'camera' in dest else
                            'tests/fixtures/rc16_pr69_report_source.py')).read_bytes()
-            changed=(ROOT/source).read_bytes()
+            changed=(ROOT/('tests/fixtures/rc16_pr70_camera_source.py' if 'camera' in dest
+                    else 'tests/fixtures/rc16_pr70_report_source.py')).read_bytes()
             self.assertEqual(m.blob(original),oldblob)
             self.assertEqual(m.blob(changed),newblob)
             write('klipper/'+dest,original)
