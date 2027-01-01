@@ -993,3 +993,25 @@ Existing optional postprint camera's two accepted six-frame sets supply the corr
 One source-pinned transactional 4-file upgrade `scripts/rc16_prepost_camera_temperature_upgrade.py`: exact original RC16 or PR71 gate Git blobs accepted; chooses matching replacement preserving prior popup if installed, requires other original PR70 postprint addon/camera/report exact blobs; unknown printer owner modifications refuse before backup. Private 0700 backups + receipts 0600, interactive owner-confirmed `sudo systemctl restart klipper`, new service and guarded runtime proof, exact receipt rollback. Owner controls idle maintenance window, no exclusive lock. Older PR70 installer immutable-fixture tests preserved. Documentation: `docs/RC16_PREPOST_CAMERA_TEMPERATURE_EVIDENCE.md`.
 
 **Not installed, not physically camera tested.** User already has physically confirmed PR70 detailed XY and may/may not have PR71 popup installed; do not infer variant. Install only with `check` passing. Offline mock pytest/unittest tests validate both branches, matched/unmatched actual temps, missing telemetry, source pins/private rollback/no printer-state changes. Separate `rc16-development.yml` historic failing workflow remains a known limitation; never claim all CI green.
+
+## 2 January 2027 — PR #72 MERGED: actual nozzle temperatures at before/after optical-camera poses
+
+Owner correctly identified that preprint and postprint measurement nozzle temperatures are NOT guaranteed equal: postprint code sends TURN_OFF_HEATERS and waits below camera cap. PR #72 merged at `58077b64a5593fe01b0bc629d63efc72b958d139`; reviewed source head `00015297f496bf78ca7f47f4bdf175cf8cf9b7cf`. GitHub AutoXY RC15 dev5 offline review run 53131511474, job 164528864491 PASS: **1227 Python tests executed, 5 skipped, zero failures**. Separate experimental RC16 development workflow continues failing, so never claim all CI green.
+
+New versioned gate controller sources `src/auto_xy_gate_rc16_temperature_evidence.py` and `src/auto_xy_gate_rc16_recovery_temperature_evidence.py` preserve original RC16 or PR71 detailed popup respectively and record actual thermistor temperatures, heater targets, bed temperatures at each already accepted T0(start),T1,T0(return) camera pose in existing report measurement records. The postprint camera helper and reporter propagate readings from two existing final-only observations, optional end-hook compares preprint's last verified final_error_mm camera measurement with two postprint T1 pose readings; displays actual T0/T1 nozzle temperature before, after, delta, and diagnostic source values. Missing/invalid thermal telemetry is nullable and NEVER changes optical authorization/result. This does not adjust heaters, impose new thermal matching, move nozzles, change saved offsets, or alter native END_PRINT/M84.
+
+One immutable four-file installer `scripts/rc16_prepost_camera_temperature_upgrade.py` Git blob `5ead672d543325de06aeb20a113c1295c8fb5a65`, download from merged SHA `58077b64a5593fe01b0bc629d63efc72b958d139`, inner source REV pinned `513c09cb5bf9e9010e65479d6262f20546bfc54b`. It permits exact owner-installed original RC16 gate blob `f5649a22d754c3a4901faf59d7af73440dde1c0f` OR PR71 popup gate `8ef2db46f4af0c19406535c3e093918eb2a3a346`, plus existing PR70 source blobs; refuses unknown/owner edited versions without touching source. Selects matching new gate source so prior popup remains if present. Private 0700 backups of 4 originals / 0600 receipt, interactive sudo Klipper restart and guarded new process proof, exact rollback. Owner is responsible for idle maintenance/no concurrent print and finished part camera movement. No physical install/test of temperature-enriched report confirmed. Previous original detailed optical XY physical verification remains established baseline.
+
+Commands:
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+REV=58077b64a5593fe01b0bc629d63efc72b958d139
+curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_prepost_camera_temperature_upgrade.py" -o /home/pi/AutoXY_Diagnostics/rc16_prepost_camera_temperature_upgrade.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_prepost_camera_temperature_upgrade.py check
+# expect READY_FOR_CAMERA_TEMPERATURE_EVIDENCE_UPGRADE
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_prepost_camera_temperature_upgrade.py install --ack-idle-maintenance-window
+# expect NEW_RUNTIME_VERIFIED with ACTUAL receipt
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_prepost_camera_temperature_upgrade.py status
+# expect CAMERA_TEMPERATURE_EVIDENCE_RUNTIME_VERIFIED
+```
+Rollback: `python3 -B /home/pi/AutoXY_Diagnostics/rc16_prepost_camera_temperature_upgrade.py rollback --ack-idle-maintenance-window --receipt /ACTUAL/private/receipt.json`. No invented receipt path or claim installed without owner confirmation.
