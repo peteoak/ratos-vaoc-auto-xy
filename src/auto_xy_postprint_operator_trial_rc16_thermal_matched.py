@@ -61,6 +61,25 @@ def _accepted_preprint_camera_thermal_reference(report):
     values=original['actual_c']
     require(all(80.<=v<=150. for v in values),
             'Preprint camera temperatures cannot be safely reproduced')
+    # The optical preprint reference comprised SIX frames over THREE
+    # poses. A single matching T1 reading is insufficient if the other
+    # original camera readings were thermally drifting.
+    evidence=matching[-1].get('camera_pose_temperature_samples_c')
+    require(isinstance(evidence,(tuple,list)) and len(evidence)==3,
+            'Incomplete preprint temperature evidence')
+    for index,(pose,tool) in enumerate((('t0_start',0),('t1',1),
+                                        ('t0_return',0))):
+        require(isinstance(evidence[index],dict) and
+                evidence[index].get('pose')==pose and
+                evidence[index].get('tool')==tool,
+                'Invalid original VAOC thermal pose order')
+        sample=_thermal_pose_snapshot(evidence,pose)
+        require(sample is not None,
+                'Missing original nozzle temperature at '+pose)
+        require(all(abs(sample['actual_c'][i]-values[i])<=2.
+                    for i in (0,1)),
+                'Original preprint camera temperatures were unstable; '
+                'thermally matched comparison not established')
     return values
 
 
