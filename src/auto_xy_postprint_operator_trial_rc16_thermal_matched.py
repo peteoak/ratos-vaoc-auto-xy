@@ -28,7 +28,7 @@ from auto_xy_postprint_final_only_coordinator_rc16 import run_final_only_observa
 _SHA=re.compile(r'^[0-9a-f]{64}$')
 _NAME=re.compile(r'^__AutoXY_RC16_[a-zA-Z0-9_-]+\.gcode$')
 
-def _accepted_preprint_camera_thermal_reference(report):
+def _accepted_preprint_camera_thermal_reference(report,band):
     """Same protected print's final verified camera T1-pose hotend readings.
 
     DO NOT use temperatures left at END_PRINT or arbitrary slicer targets.
@@ -76,7 +76,7 @@ def _accepted_preprint_camera_thermal_reference(report):
         sample=_thermal_pose_snapshot(evidence,pose)
         require(sample is not None,
                 'Missing original nozzle temperature at '+pose)
-        require(all(abs(sample['actual_c'][i]-values[i])<=2.
+        require(all(abs(sample['actual_c'][i]-values[i])<=band
                     for i in (0,1)),
                 'Original preprint camera temperatures were unstable; '
                 'thermally matched comparison not established')
@@ -1145,9 +1145,9 @@ class AutoXYPostprintRC16:
         to printer bed/chamber targets or the original RatOS END_PRINT.
         """
         self._final_watchdog()
-        reference=_accepted_preprint_camera_thermal_reference(
-            self._start_report)
         band=float(self.gate.thermal_band)
+        reference=_accepted_preprint_camera_thermal_reference(
+            self._start_report,band)
         stable=float(self.gate.thermal_stable_seconds)
         timeout=float(self.gate.thermal_wait_seconds)
         pair=float(self.gate.camera_temp_pair_tolerance)
