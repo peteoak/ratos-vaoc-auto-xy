@@ -33,7 +33,7 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 REPO='peteoak/ratos-vaoc-auto-xy'
-REV='a9fc56d17eeaf9a8a6bb295dbf2ea5467d1f2bfa'
+REV='7bbd782debfd727ac04633f4e10c462b205ff9f8'
 BASE=Path('/home/pi/auto_xy')
 BACKUPS=Path('/home/pi/AutoXY_Postprint_RC16_Backups')
 MOONRAKER='http://127.0.0.1:7125'
