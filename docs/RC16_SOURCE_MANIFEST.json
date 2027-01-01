@@ -117,6 +117,6 @@
     "scripts/rc16_postprint_prepost_xy_upgrade.py": "b41330328c69510376b7a19adc57db722a53d3e0",
     "scripts/rc16_postprint_detailed_xy_upgrade.py": "4d7b935ad197d8ec28d8fdc79fc0512e0a5ac129",
     "src/auto_xy_gate_rc16_recovery_detail.py": "8ef2db46f4af0c19406535c3e093918eb2a3a346",
-    "scripts/rc16_recovery_popup_detail_upgrade.py": "4f18ed70eeb5f00118d9f588bce2038cfee37371"
+    "scripts/rc16_recovery_popup_detail_upgrade.py": "fab608add8b67f9b230f03afceac3cc3f306900a"
   }
 }
