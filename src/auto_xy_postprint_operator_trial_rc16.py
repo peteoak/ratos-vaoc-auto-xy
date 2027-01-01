@@ -258,6 +258,112 @@ def _append_camera_temperature_evidence(result,preprint_report):
         return
 
 
+def _camera_chamber_pose(records):
+    """Extract authentic monotonic time/chamber air temperature at T1 image."""
+    if not isinstance(records,(tuple,list)) or len(records)!=3:
+        return None
+    matches=[item for item in records if isinstance(item,dict)
+             and item.get('pose')=='t1']
+    if len(matches)!=1:
+        return None
+    item=matches[0]
+    seconds=item.get('camera_pose_monotonic_s')
+    if type(seconds) not in (int,float) or not math.isfinite(seconds) or seconds<=0:
+        return None
+    name=item.get('chamber_sensor')
+    value=item.get('chamber_actual_c')
+    chamber=None
+    if (isinstance(name,str) and name.startswith('temperature_sensor chamber')
+            and type(value) in (int,float) and math.isfinite(value)
+            and -30<=value<=120):
+        chamber={'sensor':name,'actual_c':float(value)}
+    return {'monotonic_s':float(seconds),'chamber':chamber}
+
+
+def _append_chamber_vaoc_elapsed_evidence(result,preprint_report):
+    """Same Klipper process: pre final VAOC T1 -> first post VAOC T1.
+
+    Exposes measured time and chamber readings independently of the T0/T1
+    nozzle-temperature snapshot (which may be unavailable). Merely logs
+    evidence; no heater command, correction or classification change.
+    """
+    try:
+        measurements=preprint_report['measurements']
+        final_xy=preprint_report['final_error_mm']
+        if (not isinstance(measurements,list)
+                or not isinstance(final_xy,(tuple,list))
+                or len(final_xy)!=2):
+            return
+        matching=[row for row in measurements
+                  if isinstance(row,dict)
+                  and isinstance(row.get('error_mm'),(tuple,list))
+                  and len(row['error_mm'])==2
+                  and all(type(n) in (float,int) and math.isfinite(n)
+                          and abs(n-float(v))<=1.e-5
+                          for n,v in zip(row['error_mm'],final_xy))]
+        if not matching:
+            return
+        pre=_camera_chamber_pose(matching[-1].get(
+            'camera_pose_temperature_samples_c'))
+        postdata=result.get('postprint_camera_pose_temperature_samples_c')
+        if not isinstance(postdata,(tuple,list)) or len(postdata)!=2:
+            return
+        posts=[_camera_chamber_pose(group) for group in postdata]
+        if pre is None or any(row is None for row in posts):
+            return
+        # Printer Klipper runtime never restarts inside a protected print.
+        # Reject non-monotonic/replayed or absurd timestamps rather than
+        # presenting a fabricated elapsed-print interval.
+        times=[pre['monotonic_s'],posts[0]['monotonic_s'],
+               posts[1]['monotonic_s']]
+        if not (0 < times[1]-times[0]<=31*86400
+                and 0<=times[2]-times[1]<=3600):
+            return
+        elapsed_s=round(times[1]-times[0],1)
+        span_s=round(times[2]-times[1],1)
+        prech=pre['chamber']
+        postch=[row['chamber'] for row in posts]
+        same_sensor=(prech is not None
+            and all(ch is not None and ch['sensor']==prech['sensor']
+                    for ch in postch))
+        result['vaoc_chamber_time_evidence']={
+            'elapsed_pre_to_first_post_camera_s':elapsed_s,
+            'postprint_two_camera_readings_spread_s':span_s,
+            'time_reference':'LAST_VERIFIED_PREPRINT_T1_TO_FIRST_POSTPRINT_T1',
+            'chamber_sensor':prech['sensor'] if same_sensor else None,
+            'preprint_chamber_actual_c':prech['actual_c'] if same_sensor else None,
+            'postprint_chamber_actual_c':round(
+                sum(ch['actual_c'] for ch in postch)/2.,2) if same_sensor else None,
+            'chamber_change_c':round(
+                (sum(ch['actual_c'] for ch in postch)/2.-prech['actual_c']),2)
+                if same_sensor else None,
+            'chamber_data_available':bool(same_sensor),
+        }
+        label=('%dh %dm %ds'%(
+            int(elapsed_s//3600),int(elapsed_s%3600//60),int(elapsed_s%60)))
+        line=('\\nTime between VAOC camera measurements: '+label+
+              ' (final preprint T1 image to first postprint T1 image).')
+        if same_sensor:
+            after=result['vaoc_chamber_time_evidence']['postprint_chamber_actual_c']
+            delta=result['vaoc_chamber_time_evidence']['chamber_change_c']
+            line+=('\\nChamber air temperature (%s): BEFORE %.1f C; '
+                   'AFTER %.1f C; change %+.1f C. '
+                   'Recorded, not temperature-stabilised.'%
+                   (prech['sensor'],prech['actual_c'],after,delta))
+        else:
+            line+=('\\nChamber air temperature: unavailable or sensor '
+                   'identity changed; no chamber drift conclusion.')
+        prior=result.get('operator_visible_text')
+        if isinstance(prior,str):
+            tail='\\nNormal RatOS END_PRINT follows.'
+            if tail in prior:
+                result['operator_visible_text']=prior.replace(tail,line+tail)
+            else:
+                result['operator_visible_text']=prior+line
+    except (KeyError,IndexError,TypeError,ValueError,OverflowError):
+        return
+
+
 def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_verified):
     """Non-motion diagnostic; append REAL preprint optical XY to final result.
 
@@ -312,6 +418,7 @@ def attach_prepost_xy_comparison(final_result,preprint_report,*,reference_epoch_
     if detailed is not None:
         result['operator_visible_text']=detailed
     _append_camera_temperature_evidence(result,preprint_report)
+    _append_chamber_vaoc_elapsed_evidence(result,preprint_report)
     return result
 
 class AutoXYPostprintRC16:
@@ -1069,7 +1176,7 @@ class AutoXYPostprintRC16:
                     '. Continuing ORIGINAL RatOS END_PRINT.')
             else:
                 gcmd.respond_info(str(result.get(
-                    'operator_visible_text','Final alignment result unavailable'))[:1600])
+                    'operator_visible_text','Final alignment result unavailable'))[:2600])
         except Exception as err:
             result={'status':'NOT_RUN','reason':str(err)[:220],
                     'measurement_type':'ABSOLUTE_FINAL_NOZZLE_XY',
