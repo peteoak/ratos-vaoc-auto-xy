@@ -91,6 +91,12 @@ def final_only_report(observation):
             'coordinate_frame':'STATIONARY_CAMERA_PIXELS',
             'independent_measurements':2,
         }
+    # Optional sensor telemetry was recorded at the ALREADY verified camera
+    # poses. Treat it as reporting data only; never change optical acceptance
+    # or fault because a printer/controller did not supply telemetry.
+    samples=observation.get('postprint_camera_pose_temperature_samples_c')
+    if isinstance(samples,(list,tuple)) and len(samples)==2:
+        result['postprint_camera_pose_temperature_samples_c']=samples
     result['postprint_physical_observation_verified']=False
     result['operator_visible_text']=(
         'AutoXY postprint '+result['status']+

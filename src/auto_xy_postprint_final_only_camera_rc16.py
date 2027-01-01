@@ -341,6 +341,20 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
                     for j in range(3))<=0.0001,
                 "Saved offsets changed after postprint camera exit")
         evidence,files=_collect_captures(gate.report,directory)
+        # The updated gate records actual nozzle sensor readings at each
+        # T0/T1/T0 pose of each of these two existing camera observations.
+        # Source-bound, read-only telemetry. Older gates may not have it.
+        pose_thermal=[]
+        measurements=gate.report.get('measurements')
+        if isinstance(measurements,list):
+            for label in POSTPRINT_LABELS:
+                matching=[m for m in measurements if isinstance(m,dict)
+                          and m.get('label')==label]
+                pose_thermal.append(
+                    matching[-1].get('camera_pose_temperature_samples_c')
+                    if len(matching)==1 else None)
+        else:
+            pose_thermal=[None,None]
         # Only accept already-verified SHA-bound camera data. Position
         # diagnostics are optional; never reject a valid optical result
         # merely because an older camera source omitted centre metadata.
@@ -360,6 +374,7 @@ def execute_final_only_postprint_measurements(gate,gcmd,guard,
             "readings_xy_mm":readings,
             "camera_capture_evidence":evidence,
             "camera_tool_centres_px":positions,
+            "postprint_camera_pose_temperature_samples_c":pose_thermal,
             "measurement_type":"ABSOLUTE_FINAL_NOZZLE_XY",
             "preprint_baseline_comparable":False,
             "drift_since_print_start_mm":None,
