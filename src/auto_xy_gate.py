@@ -3,7 +3,7 @@
 # GPLv3-compatible extension: no third-party dependencies in Klipper Python.
 # Camera/OpenCV execution occurs in a separate venv subprocess while the
 # Klipper reactor is yielded, so MCU communications remain serviced.
-import json, math, os, subprocess, time, logging, sys, csv, io, html
+import json, math, os, subprocess, time, logging, sys, csv, io, html, re
 
 RELEASE_VERSION = "0.5.0-rc15-dev6"
 
