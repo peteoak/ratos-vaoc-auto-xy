@@ -1041,3 +1041,26 @@ Updated optional `src/auto_xy_postprint_operator_trial_rc16.py` records/prints *
 Two-file source-pinned transactional installer `scripts/rc16_chamber_vaoc_interval_upgrade.py` for exact PR72 installed gate (two possible variants) + original PR72 optional postprint addon. Independently hash-checks all existing PR72 camera/report/end-hook/policy/coordinator, protected handoff/worker and idle gates; private backup/receipt 0700/0600; interactive sudo Klipper restart, new service/runtime proof, exact original source rollback. Original printer.cfg, protected START_PRINT, native RatOS END_PRINT/M84, saved offsets, no heating changes. Prior PR72 immutable old installer tests use old source fixture. Developer doc `docs/RC16_CHAMBER_VAOC_INTERVAL_EVIDENCE.md`.
 
 Automated fake camera sensor/interval tests included. This GitHub work does **not** install anything on printer or physically verify its chamber sensor. User accepts printer physical safety and idle maintenance responsibility; no exclusive lock desired. Never claim a temperature control/thermal drift conclusion until matched and settled pre/post nozzle/chamber temperatures and homing reference verified.
+
+## 2 January 2027 — PR #73 MERGED: actual chamber temperatures at camera and elapsed between pre/post VAOC
+
+Owner specifically requested chamber temperature both pre/post VAOC and time between VAOC to support controlled thermal stability investigation. PR #73 merged commit `1e636c22e31eb476890b40eef8646aab0535e0b0`, reviewed head `2545743454fb75cfc6cf109e2501894a3a8a0a11`. GitHub `AutoXY RC15 dev5 offline review` run **53202121893** job **164751441894** PASS: **1243 automated tests executed, 5 skipped, no failures**; separate historical `rc16-development.yml` workflow still failed (do not state all CI green). Source documentation `docs/RC16_CHAMBER_VAOC_INTERVAL_EVIDENCE.md`.
+
+New versioned source on top of **exact PR72 installed state** preserves either standard PR72 gate (`d38a1e7c3eefce62909ea7ca5a27bab036c523cb`) or PR72 with PR71 popup (`bfa73ea22a68da8a78d58337dbcdeed6aa0f8ff4`), plus PR72 optional postprint reporter (`cda3a9c3f3a576b12d817843830e4522f663f5eb`). Reads *actual chamber air* only from `temperature_sensor chamber` or two explicit chamber-named temperature sensor aliases; intentionally does NOT treat `heater_generic chamber_heater` element temperature as air. At each existing accepted T0-start/T1/T0-return VAOC camera pose records chamber air sensor identity + temperature and `time.monotonic()` in existing camera pose temperature snapshots; hotend temps and image processing unchanged. End-hook report compares last VERIFIED preprint T1 optical sample with first postprint T1 sample for monotonic duration (includes print plus postprint cooldown), reports chamber before and mean of two postprint T1 chamber samples only if exact same source and valid readings. Otherwise reports missing chamber sensor but retains valid time where possible. No sensor/clock reading blocks an otherwise accepted final XY, no new capture, no heater adjustment, no offset correction, no exclusive maintenance lock, original RatOS END_PRINT/M84 unchanged. Homing epoch still unverified in some prints; do not infer physical drift from unconditioned readings. The shared Y gantry is one mechanical axis and must remain central in all interpretations.
+
+Exact source-pinned private two-module installer `scripts/rc16_chamber_vaoc_interval_upgrade.py` git blob **9b93fdade3b00b78e3e3dc00d540ac3cea02eff2**, immutable source REV pin 31b01b6298cc8088b2acc61b93d672ebcfa40d9f. It recognizes only exact PR72 source controller variant and PR72 postprint observer, checks existing camera/report/policy/coordinator/owner hook, protected handoff and generated-file worker, printer idle/selected file and config, makes original private 0700 backups with 0600 receipt, uses interactive sudo Klipper restart and new loaded source/runtime verification, exact receipt-backed rollback. No printer code is installed by merging on GitHub; **no physical chamber/time verification yet**.
+
+Owner supervised install and verification:
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+REV=1e636c22e31eb476890b40eef8646aab0535e0b0
+curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_chamber_vaoc_interval_upgrade.py" -o /home/pi/AutoXY_Diagnostics/rc16_chamber_vaoc_interval_upgrade.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_chamber_vaoc_interval_upgrade.py check
+# expected READY_FOR_CHAMBER_VAOC_INTERVAL_UPGRADE
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_chamber_vaoc_interval_upgrade.py install --ack-idle-maintenance-window
+# expected NEW_RUNTIME_VERIFIED with actual receipt
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_chamber_vaoc_interval_upgrade.py status
+# expected CHAMBER_VAOC_INTERVAL_RUNTIME_VERIFIED
+```
+
+Rollback requires **actual receipt path**: `python3 -B /home/pi/AutoXY_Diagnostics/rc16_chamber_vaoc_interval_upgrade.py rollback --ack-idle-maintenance-window --receipt /actual/private/receipt.json`. The next user opt-in Mainsail `AUTO_XY_POSTPRINT_NEXT_ON` button already internally passes ACK=1. Thermal stabilisation remains next independent development decision and is NOT claimed implemented in this telemetry release.
