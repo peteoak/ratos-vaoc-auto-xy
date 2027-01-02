@@ -199,6 +199,33 @@ class SimulatedPrint(unittest.TestCase):
             self.assertEqual(commands.count('_VAOC_START'),2)
             self.assertEqual(commands.count('_VAOC_END'),2)
 
+            # This is the real owner-reported failure: standalone stress
+            # command runs WITHOUT having called normal AUTO_XY_GATE, so
+            # report and its related calibration fields do not exist.
+            fields=('report','directory','phase','deadline',
+                    'temp_guard_active','active','delta','base',
+                    'count','camera_diagnostics_enabled')
+            for key in fields:
+                delattr(gate,key)
+            _,_,third=gate._stress_checkpoint(
+                1,gate.offsets(),('steppers',),matrix,baseline,folder)
+            self.assertEqual(third['index'],1)
+            for key in fields:
+                self.assertFalse(hasattr(gate,key),key)
+            self.assertFalse(gate._vaoc)
+
+            # Even a genuine camera exception must not leave invented
+            # normal-gate state and must try native _VAOC_END.
+            gate.measure=lambda m,label:(_ for _ in ()).throw(
+                ValueError('simulated camera capture failure'))
+            with self.assertRaisesRegex(ValueError,
+                                        'simulated camera capture failure'):
+                gate._stress_checkpoint(
+                    2,gate.offsets(),('steppers',),matrix,baseline,folder)
+            for key in fields:
+                self.assertFalse(hasattr(gate,key),key)
+            self.assertFalse(gate._vaoc)
+
     def test_bad_nozzle_camera_temperature_refuses_optical_success(self):
         name=SOURCES[0]
         cls=source(name).AutoXYGate
