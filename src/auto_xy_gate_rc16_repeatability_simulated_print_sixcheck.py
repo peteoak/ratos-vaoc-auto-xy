@@ -2059,9 +2059,15 @@ class AutoXYGate:
                                   self.thermal_stable_seconds)
         directory=os.path.join(root,'checkpoint_%d'%index)
         os.mkdir(directory,0o700)
-        attrs={k:getattr(self,k) for k in
-               ('report','directory','phase','deadline','temp_guard_active',
-                'active','delta','base','count','camera_diagnostics_enabled')}
+        # These fields belong to the normal AUTO_XY_GATE run lifecycle.
+        # A freshly started idle stress test has not entered that lifecycle,
+        # so 'report', 'directory', 'active', 'base', etc. are often absent.
+        # Preserve both values AND absence, restoring the exact prior state
+        # after each camera checkpoint (including camera/VAOC failures).
+        missing=object()
+        fields=('report','directory','phase','deadline','temp_guard_active',
+                'active','delta','base','count','camera_diagnostics_enabled')
+        attrs={key:getattr(self,key,missing) for key in fields}
         entered=False
         self.directory=directory
         self.report={'status':'MEASURING','mode':'IDLE_STRESS_CHECKPOINT',
@@ -2151,7 +2157,12 @@ class AutoXYGate:
                         self.run_gcode('_VAOC_END')
                 except Exception:
                     logging.exception('Stress test could not exit native VAOC')
-            for k,v in attrs.items():setattr(self,k,v)
+            for key,value in attrs.items():
+                if value is missing:
+                    if hasattr(self,key):
+                        delattr(self,key)
+                else:
+                    setattr(self,key,value)
 
     def cmd_AUTOXY_STRESS_RUN(self,gcmd):
         """Full five-cycle, six-camera measurement G-code stress program.
