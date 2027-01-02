@@ -78,6 +78,7 @@ class SimulatedPrint(unittest.TestCase):
                 g.gcode=SimpleNamespace(run_script_from_command=run)
                 g.tool=lambda:g._active
                 g._stress_idle_guard=lambda offsets,motors:None
+                g._stress_thermal_motion_guard=lambda:None
                 g._stress_set_fans=lambda:run(
                     'SET_FAN_SPEED FAN=part_fan_t0 SPEED=0.4\n'
                     'SET_FAN_SPEED FAN=part_fan_t1 SPEED=0.4')
@@ -98,6 +99,30 @@ class SimulatedPrint(unittest.TestCase):
                 self.assertFalse(any('M104' in c or 'G28' in c
                                      for c in commands))
                 self.assertEqual(g._active,0)
+
+    def test_mid_cycle_thermal_guard_refuses_drifting_nozzle_or_bed(self):
+        for name in SOURCES:
+            with self.subTest(name=name):
+                gate=source(name).AutoXYGate.__new__(
+                    source(name).AutoXYGate)
+                gate.thermal_band=2.
+                gate.camera_temp_pair_tolerance=2.
+                states=[125.,125.]
+                targets=[125.,125.]
+                bed=[60.,60.]
+                gate.check_camera_temps=lambda:{
+                    'extruder':{'temperature':states[0],'target':targets[0]},
+                    'extruder1':{'temperature':states[1],'target':targets[1]}}
+                gate.sts=lambda x:({'temperature':bed[0],'target':bed[1]}
+                                    if x=='heater_bed' else {})
+                gate._stress_thermal_motion_guard()
+                states[1]=129.0
+                with self.assertRaisesRegex(Exception,'left the stable'):
+                    gate._stress_thermal_motion_guard()
+                states[1]=125.
+                bed[0]=56.5
+                with self.assertRaisesRegex(Exception,'left the stable'):
+                    gate._stress_thermal_motion_guard()
 
     def test_camera_stored_original_and_out_of_tolerance_relative_without_writes(self):
         name=SOURCES[0]
