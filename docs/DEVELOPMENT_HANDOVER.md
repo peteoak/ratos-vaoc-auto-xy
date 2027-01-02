@@ -1146,3 +1146,21 @@ Root cause: standalone stress command did not call `AUTO_XY_GATE`, which usually
 New **one-file source-pinned repair installer** `scripts/rc16_sixcheck_runtime_attrs_repair.py`, accepted source Git blobs are EXACT four former six-checkpoint variants and expected output Git blobs are EXACT four modified versions. Uses same protected worker/handoff/postprint dependency proofs and private receipt/one interactive sudo systemctl restart klipper/new runtime check as original installation; original source backup and rollback receipt. Refuses unknown/owner-modified sources; does not modify printer.cfg, saved offsets, RatOS macro, images or generate new Gcode. `docs/RC16_SIXCHECK_RUNTIME_ATTRS_HOTFIX.md` describes observed traceback, root cause, command sequence and rollback. Download from immutable final merge commit (TBD) once CI passes and PR reviewed.
 
 **Only offline tests performed in current turn; owner physical camera repeatability results after fix are not yet available.** Keep private failed `simulation.json` as diagnostic. After install and verification, owner may rehome XYZ and rerun `AUTOXY_STRESS_RUN ACK=1` in Mainsail with clear bed and unchanged fixed 125°C camera settings. Do not claim physical successful run until owner reports all six camera checkpoints.
+
+## 3 January 2027 — PR #77 MERGED: first physical stress run missing `self.report` hotfix
+
+PR #77 merged `068de3f0e6ff59c3e552462946bca5ae12166510`, exact source installer `scripts/rc16_sixcheck_runtime_attrs_repair.py` Git blob `09d4f7e48f5d89f38184694efc6e5f7992c4912b` with immutable inner source revision `2042e6da92bd43f09b58b948fe203a38fb1105e6`. Four source-pinned gate variants now tolerate omitted normal AUTO_XY_GATE-only `report`/other calibration instance fields during standalone stress checkpoint and restore exact old presence even on error. Main GitHub AutoXY RC15 dev5 offline review **53289605747** PASS, **1298 Python tests executed, five skipped, 0 failures**. Legacy separate rc16-development workflow still failed (no jobs) and does not demonstrate successful full multi-Python workflow. See `docs/RC16_SIXCHECK_RUNTIME_ATTRS_HOTFIX.md`. Owner physical installation and six successful checkpoint verification pending.
+
+Exact operator maintenance commands (printer idle, no new prints):
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+REV=068de3f0e6ff59c3e552462946bca5ae12166510
+curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_sixcheck_runtime_attrs_repair.py" -o /home/pi/AutoXY_Diagnostics/rc16_sixcheck_runtime_attrs_repair.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_runtime_attrs_repair.py check
+# expected READY_FOR_SIXCHECK_RUNTIME_REPAIR (if REFUSED stop, don't force)
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_runtime_attrs_repair.py install --ack-idle-maintenance-window
+# expected NEW_RUNTIME_VERIFIED and private receipt
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_runtime_attrs_repair.py status
+# expected SIXCHECK_RUNTIME_REPAIR_VERIFIED
+```
+Rehome XYZ and supervise clear nozzle/bed camera travel, then `AUTOXY_STRESS_RUN ACK=1` from Mainsail console as before. Original failed private report retained. Rollback uses `python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_runtime_attrs_repair.py rollback --ack-idle-maintenance-window --receipt /ACTUAL/PRIVATE/receipt.json`. The patch changes only original installed AutoXY gate source, not printer config, saved offsets, postprint or protected file.
