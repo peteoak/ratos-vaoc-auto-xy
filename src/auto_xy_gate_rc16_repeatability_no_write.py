@@ -2026,6 +2026,7 @@ class AutoXYGate:
         saved=list(self.offsets())
         self.report['endurance']={'status':'RUNNING',**req,
                                   'no_offset_correction':bool(self._repeatability_no_write),
+                                  'thermal_stability_band_c':self.thermal_band,
                                   'initial_thermal_reference':self._repeatability_reference,
                                   'start_offsets':saved,'tool_baseline_px':{},
                                   'tool_changes_completed':0,'visits_completed':0,
