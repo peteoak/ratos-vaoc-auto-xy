@@ -46,11 +46,11 @@ GATE_VARIANTS=(
  ('src/auto_xy_gate_rc16_repeatability_no_write.py',
   'auto_xy_gate.py',
   'ec3150ae356d3dbc8d129fc0b82bbb8b37fee727',
-  '6c22853827e1f53dbe68379ad3460f2a93a85be5'),
+  '90870816fbe22a06f48de08ca074cfd9ebeee38c'),
  ('src/auto_xy_gate_rc16_recovery_repeatability_no_write.py',
   'auto_xy_gate.py',
   'cc6049f939ffe13e991fc94e99a7202c67464258',
-  '3eb3b87a2326ecf6a5e6673e04da260dcf609caa'),
+  '08c180ec9d1a4a46e45d3caeb8bc3f447a98a22a'),
 )
 SHARED_SOURCES=()
 SOURCES=()
