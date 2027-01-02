@@ -1185,3 +1185,25 @@ Owner reported `00:24 AutoXY stress stopped: 'AutoXYGate' object has no attribut
 
 One cohesive correction to all four original/recovery and PR75/no-PR75 six-checkpoint controller variants, replacing isolated symptom fixes: at each standalone native VAOC checkpoint snapshot current presence/values of normal gate-session fields and all camera-worker state; initialize `self.count=0`, `_diag_last_motion_completed_s=None`, `_diag_previous_snapshot_started_s=None`, `_scale_axis_baselines={}` **before** calling real `worker_capture`, and restore exact original presence/values in `finally`. Fresh captures have unique checkpoint directories; counts restart only within each. Nothing writes nozzle offsets or modifies protected print / RatOS, the 5×20 infill geometry, bed/nozzle 60/125°C or original postprint diagnostic. Added offline regression invoking the REAL `worker_capture` code with synthetic persistent worker reply and diagnostic timeline; unlike former tests it does not mock the capturing method. It asserts the first JPG uses `001_preflight_t0_attempt_1.jpg`, valid report capture, cleanup of all temporary fields for all four gate source variants, plus error cleanup. Added exact-four-PR77-source private one-file repair installer `scripts/rc16_sixcheck_camera_state_repair.py`, and original PR76/PR77 historical installer tests remain regression tested on their exact original source hashes. Do not claim physical success until supervised owner reruns the new source.
 
+
+## 3 January 2027 — PR #78 merged: second real-printer sixcheck failure, missing actual camera worker count
+
+Second owner-run console: 00:24 AutoXY stress stopped: `'AutoXYGate' object has no attribute 'count'`, private failure report `/home/pi/auto_xy/print_gate_runs/20270102-112251_simstress/simulation.json`. Root cause: the previous first-level `self.report` fix progressed into the **real native worker_capture()**, which increments `self.count`, but the idle stress runner had not initialized normal-gate-only image numbering and camera time diagnostics. Corrected all four supported source variants to snapshot and initialize `self.count=0`, `_diag_last_motion_completed_s=None`, `_diag_previous_snapshot_started_s=None` and `_scale_axis_baselines={}` for each private checkpoint, and restore precise previous presence on return/failure. No path, thermal setpoints, postprint, saved offsets or protected print modifications. New regression tests actually execute `worker_capture` (with simulated persistent worker result, not a stubbed worker_capture), checking first JPEG filename `001_preflight_t0_attempt_1.jpg`, diagnostic snapshot field handling and cleanup for all four variants. Historical PR76/PR77 installer regression tests still pass.
+
+PR #78 merged at `23ac52a6c524f772dcbece0c81c531c2a9bdc92f`; one-file exact-source installer `scripts/rc16_sixcheck_camera_state_repair.py` has Git blob `d7be7d27f8e3da5233db573c62410890b70a2ac1`, immutable reviewed controller fetch REV `1df2f522adbad899d24a75cd16f748485ccb41e2`. Supports only four exact PR77 source blobs, private original backup and receipt, interactive sudo Klipper restart with generation proof, original receipt rollback. GitHub main regression CI run **53291673893 PASS**, **1303 Python tests executed, 5 skipped, zero failures**. Separate `.github/workflows/rc16-development.yml` still fails before jobs and is not counted as successful. No physical 6-checkpoint success is claimed; the owner's two genuine tests so far both stopped before useful optical data. The next step is owner verification only once printer idle and travel clear.
+
+Download / preflight / one-file install / status:
+```bash
+mkdir -p /home/pi/AutoXY_Diagnostics
+REV=23ac52a6c524f772dcbece0c81c531c2a9bdc92f
+curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_sixcheck_camera_state_repair.py" -o /home/pi/AutoXY_Diagnostics/rc16_sixcheck_camera_state_repair.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_camera_state_repair.py check
+# READY_FOR_SIXCHECK_CAMERA_STATE_REPAIR required; REFUSED means stop, don't force
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_camera_state_repair.py install --ack-idle-maintenance-window
+# NEW_RUNTIME_VERIFIED plus private receipt
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_camera_state_repair.py status
+# SIXCHECK_CAMERA_STATE_REPAIR_VERIFIED
+```
+
+Same owner-supervised independent idle Mainsail command `AUTOXY_STRESS_RUN ACK=1`; 5x20 toolchanges, 6 genuine native VAOC checkpoints with original fixed T0/T1=125C, bed60C, model fans40%, Z10 and 200mm square ±45-degree 3mm-spaced hatches, **no nozzle offset adjustment**. All movement must be supervised; physical camera and tool movement were not tested remotely. Rollback: `python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_camera_state_repair.py rollback --ack-idle-maintenance-window --receipt /ACTUAL/PRIVATE/receipt.json`.
+
