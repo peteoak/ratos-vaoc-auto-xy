@@ -2005,12 +2005,18 @@ class AutoXYGate:
             self.run_gcode('G90\nG1 Z10.000 F1200')
             self._stress_set_fans()
             todo=round((pass_no//2+1)*95/visits[tool]) - cursor[tool]
-            # Slice the same deterministic physical tool paths on each cycle.
+            # Preserve continuous look-ahead across successive infill
+            # diagonals within each tool pass, like a genuine print.
+            # A single M400 at the toolchange boundary is expected; NOT
+            # one forced full stop after every simulated extrusion line.
+            batch=[]
             for seg in lines[tool][cursor[tool]:cursor[tool]+todo]:
-                self._stress_idle_guard(offsets,motors)
                 a,z=seg if (pass_no//2+cycle)%2==0 else tuple(reversed(seg))
-                self.run_gcode('G0 X%.3f Y%.3f F9000'%a)
-                self.run_gcode('G1 X%.3f Y%.3f F6000'%z)
+                batch.append('G0 X%.3f Y%.3f F9000'%a)
+                batch.append('G1 X%.3f Y%.3f F6000'%z)
+            self._stress_idle_guard(offsets,motors)
+            if batch:
+                self.gcode.run_script_from_command('\n'.join(batch)+'\nM400')
             cursor[tool]+=todo
         if cursor!={0:95,1:95}:
             raise GateAbort('Simulated hatch segments were not completely visited')
