@@ -1966,10 +1966,20 @@ class AutoXYGate:
         # Preserve both values AND absence, restoring the exact prior state
         # after each camera checkpoint (including camera/VAOC failures).
         missing=object()
+        # The real camera worker uses count and two diagnostic timestamps.
+        # They are initialized by AUTO_XY_GATE, but this independent idle
+        # command NEVER enters that normal calibration entrypoint. Snapshot
+        # everything the native full camera capture/scale path can mutate.
         fields=('report','directory','phase','deadline','temp_guard_active',
-                'active','delta','base','count','camera_diagnostics_enabled')
+                'active','delta','base','count','camera_diagnostics_enabled',
+                '_diag_last_motion_completed_s',
+                '_diag_previous_snapshot_started_s','_scale_axis_baselines')
         attrs={key:getattr(self,key,missing) for key in fields}
         entered=False
+        self.count=0
+        self._diag_last_motion_completed_s=None
+        self._diag_previous_snapshot_started_s=None
+        self._scale_axis_baselines={}
         self.directory=directory
         self.report={'status':'MEASURING','mode':'IDLE_STRESS_CHECKPOINT',
                      'index':index,'measurement_only':True,
