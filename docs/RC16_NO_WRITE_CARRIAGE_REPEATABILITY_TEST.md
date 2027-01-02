@@ -40,7 +40,7 @@ Download from immutable merged commit once reviewed. With printer idle:
 
 ```bash
 mkdir -p /home/pi/AutoXY_Diagnostics
-REV=REVIEWED_MERGE_SHA
+REV=75a0a554247855c52ce0672f1d72a68396610840
 curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_no_write_repeatability_install.py" -o /home/pi/AutoXY_Diagnostics/rc16_no_write_repeatability_install.py
 python3 -B /home/pi/AutoXY_Diagnostics/rc16_no_write_repeatability_install.py check
 # READY_FOR_NO_WRITE_REPEATABILITY_INSTALL
@@ -69,3 +69,7 @@ python3 -B /home/pi/AutoXY_Diagnostics/rc16_no_write_repeatability_install.py ro
 ## Offline verification versus physical verification
 
 Offline Python mocks test proper ACK and no-write flag lifetime, temperate matching, idle/homing/VAOC fault refusal, exact controller source hashes/backup/rollback, report schema, original offset equality, and shared Y interpretation. They do not physically prove nozzle-capture motion or print quality. The current installed gate source still needs exact-match checking via the `check` command. A GitHub merge alone does NOT mean new code is installed.
+
+## Published source verification
+
+Merged [PR #75](https://github.com/peteoak/ratos-vaoc-auto-xy/pull/75) at `a3f28cb4c2369d957d15cf74222d4b9797e08e7f`; final installer revision-pin correction committed at `b683fb68dcdbfb66b7277906ac67886f2284761b`; source manifest refreshed at `75a0a554247855c52ce0672f1d72a68396610840`. Pinned download SHA includes original/recovery controller variants, private installer and read-only analyzer. Main GitHub AutoXY RC15 dev5 offline test suite on PR head passed 1279 tests with 5 skipped, no failures (run 53267168793). Separate experimental rc16-development workflow still fails before reporting jobs and is not counted as a passed gate. The physical no-write repeatability run is pending operator execution; no offset-print calibration conclusion without real JPEG evidence and stable temperatures.
