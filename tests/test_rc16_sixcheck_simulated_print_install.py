@@ -15,6 +15,31 @@ PATH=ROOT/'scripts/rc16_sixcheck_simulated_print_install.py'
 spec=importlib.util.spec_from_file_location('rc16_sixcheck_installer',PATH)
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
+def previous_sixcheck_source(repaired_bytes):
+    """Obtain historical PR76 exact source without modifying immutable installer.
+
+    Revert only the two attribute-lifecycle changes made for real printer
+    AttributeError, so the old source-pinned installer remains regression
+    tested against its original six-checkpoint Git blob.
+    """
+    source=repaired_bytes.decode()
+    start=source.index(
+        "        # These fields belong to the normal AUTO_XY_GATE run lifecycle.")
+    end=source.index("        entered=False",start)
+    old=("        attrs={k:getattr(self,k) for k in\n"
+         "               ('report','directory','phase','deadline','temp_guard_active',\n"
+         "                'active','delta','base','count','camera_diagnostics_enabled')}\n")
+    source=source[:start]+old+source[end:]
+    updated=("            for key,value in attrs.items():\n"
+             "                if value is missing:\n"
+             "                    if hasattr(self,key):\n"
+             "                        delattr(self,key)\n"
+             "                else:\n"
+             "                    setattr(self,key,value)")
+    assert source.count(updated)==1
+    return source.replace(updated,
+        "            for k,v in attrs.items():setattr(self,k,v)").encode()
+
 class SixCheckpointUpgrade(unittest.TestCase):
     def setUp(self):
         t=TemporaryDirectory();self.addCleanup(t.cleanup)
@@ -105,7 +130,7 @@ class SixCheckpointUpgrade(unittest.TestCase):
 
     def test_restart_failure_restores_original(self):
         old=(ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py').read_bytes()
-        updated=(ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes()
+        updated=previous_sixcheck_source((ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes())
         self.gate.write_bytes(old);m.select_gate_variant()
         calls=[]
         def fail_then_restore(before,expect_new):
