@@ -35,7 +35,7 @@ from urllib.request import urlopen
 from urllib.parse import quote
 
 REPO='peteoak/ratos-vaoc-auto-xy'
-REV='6bcb847eabbb0ac8e09d9acd4acaa31841d5e188'
+REV='dd69e0765abe0e89b4bfcff9e478cf80639e339a'
 BASE=Path('/home/pi/auto_xy')
 BACKUPS=Path('/home/pi/AutoXY_Postprint_RC16_Backups')
 MOONRAKER='http://127.0.0.1:7125'
@@ -51,19 +51,19 @@ GATE_VARIANTS=(
  ('src/auto_xy_gate_rc16_simulated_print_sixcheck.py',
   'auto_xy_gate.py',
   'ec3150ae356d3dbc8d129fc0b82bbb8b37fee727',
-  '8d63d31c737654f977b9e631704c4c48ae8c37af'),
+  '3eb5460b9a1432089bc8fcc59aa6f2b919e5db14'),
  ('src/auto_xy_gate_rc16_recovery_simulated_print_sixcheck.py',
   'auto_xy_gate.py',
   'cc6049f939ffe13e991fc94e99a7202c67464258',
-  'e19b02cf91d899e6228f609b1f7913d342833cf8'),
+  'c22dbffb1519a9612729b59d038b9dd891b8214b'),
  ('src/auto_xy_gate_rc16_repeatability_simulated_print_sixcheck.py',
   'auto_xy_gate.py',
   '90870816fbe22a06f48de08ca074cfd9ebeee38c',
-  '83588cfcd2e3c7c93b4eefdad603d9a36d96161e'),
+  'f57262c5762558298d9915041d9afae5e42a2af9'),
  ('src/auto_xy_gate_rc16_recovery_repeatability_simulated_print_sixcheck.py',
   'auto_xy_gate.py',
   '08c180ec9d1a4a46e45d3caeb8bc3f447a98a22a',
-  'f0af2a4e5327fd578cfd40fb86dd236443eb2399'),
+  '3e288bea90a6198ff891906e3acee457cb9fcc0d'),
 )
 SHARED_SOURCES=()
 SOURCES=()
