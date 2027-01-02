@@ -1980,6 +1980,28 @@ class AutoXYGate:
                     actual[0],actual[1],float(bed['temperature'])))
             self.reactor.pause(min(deadline,now+.5))
 
+    def _stress_thermal_motion_guard(self):
+        """Check actual 125/60C conditions throughout every simulated tool pass.
+
+        Never silently run a long hot/cold stress sequence outside the
+        measured camera reference. The bed and both nozzle thermistors
+        should stay inside their already configured thermal band.
+        """
+        states=self.check_camera_temps()
+        t=[states[name]['temperature'] for name in ('extruder','extruder1')]
+        target=[states[name]['target'] for name in ('extruder','extruder1')]
+        bed=self.sts('heater_bed')
+        v=t+target+[float(bed['temperature']),float(bed['target'])]
+        if not all(math.isfinite(x) for x in v):
+            raise GateAbort('Nonfinite temperature in simulated printing')
+        if (any(abs(x-125.)>self.thermal_band for x in t) or
+                abs(t[0]-t[1])>self.camera_temp_pair_tolerance or
+                any(abs(x-125.)>.5 for x in target) or
+                abs(float(bed['temperature'])-60.)>2. or
+                abs(float(bed['target'])-60.)>.5):
+            raise GateAbort('Simulated printing temperatures left the stable '
+                            'T0/T1=125C, bed=60C band')
+
     def _stress_set_fans(self):
         # RatOS native part-fan names. M106 P0/P1 semantics differ with
         # printer profiles, so target explicit real RatOS part-fan objects.
@@ -1995,6 +2017,7 @@ class AutoXYGate:
             if self.reactor.monotonic()>deadline:
                 raise GateAbort('Total simulated-print time budget exhausted')
             self._stress_idle_guard(offsets,motors)
+            self._stress_thermal_motion_guard()
             tool=pass_no%2
             # With START_PRINT.is_printing_gcode FALSE and TOOLSHIFT=false,
             # RatOS _SELECT_TOOL parks the inactive carriage WITHOUT any
