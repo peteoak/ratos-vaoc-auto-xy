@@ -15,6 +15,26 @@ PATH=ROOT/'scripts/rc16_sixcheck_runtime_attrs_repair.py'
 spec=importlib.util.spec_from_file_location('rc16_sixcheck_repair_installer',PATH)
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
+def prior_stress_source(new_source):
+    """Reconstruct original PR76 bytes by undoing exactly two code edits."""
+    source=new_source.decode()
+    start=source.index("        # These fields belong to the normal AUTO_XY_GATE run lifecycle.")
+    end=source.index("        entered=False",start)
+    old=("        attrs={k:getattr(self,k) for k in\n"
+         "               ('report','directory','phase','deadline','temp_guard_active',\n"
+         "                'active','delta','base','count','camera_diagnostics_enabled')}\n")
+    source=source[:start]+old+source[end:]
+    updated=("            for key,value in attrs.items():\n"
+             "                if value is missing:\n"
+             "                    if hasattr(self,key):\n"
+             "                        delattr(self,key)\n"
+             "                else:\n"
+             "                    setattr(self,key,value)")
+    assert source.count(updated)==1
+    source=source.replace(updated,
+             "            for k,v in attrs.items():setattr(self,k,v)")
+    return source.encode()
+
 class SixCheckpointUpgrade(unittest.TestCase):
     def setUp(self):
         t=TemporaryDirectory();self.addCleanup(t.cleanup)
@@ -59,15 +79,9 @@ class SixCheckpointUpgrade(unittest.TestCase):
             thing.start();self.addCleanup(thing.stop)
 
     def test_four_known_original_gates_install_and_restore(self):
-        baselines=(
-            'tests/fixtures/rc16_sixcheck_prior_orig.py',
-            'tests/fixtures/rc16_sixcheck_prior_recovery.py',
-            'tests/fixtures/rc16_sixcheck_prior_repeatability.py',
-            'tests/fixtures/rc16_sixcheck_prior_repeatability_recovery.py',
-        )
         for variant,(new_source,installed,oldblob,newblob) in enumerate(m.GATE_VARIANTS):
             with self.subTest(variant=variant):
-                prior=(ROOT/baselines[variant]).read_bytes()
+                prior=prior_stress_source((ROOT/new_source).read_bytes())
                 updated=(ROOT/new_source).read_bytes()
                 self.assertEqual(m.blob(prior),oldblob)
                 self.assertEqual(m.blob(updated),newblob)
@@ -104,7 +118,7 @@ class SixCheckpointUpgrade(unittest.TestCase):
         self.assertEqual(list(self.backups.iterdir()),[])
 
     def test_restart_failure_restores_original(self):
-        old=(ROOT/'tests/fixtures/rc16_sixcheck_prior_orig.py').read_bytes()
+        old=prior_stress_source((ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes())
         updated=(ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes()
         self.gate.write_bytes(old);m.select_gate_variant()
         calls=[]
