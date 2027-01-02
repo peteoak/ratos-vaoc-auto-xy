@@ -93,7 +93,7 @@ class SixCheckpointUpgrade(unittest.TestCase):
         for variant,(new_source,installed,oldblob,newblob) in enumerate(m.GATE_VARIANTS):
             with self.subTest(variant=variant):
                 prior=(ROOT/baselines[variant]).read_bytes()
-                updated=(ROOT/new_source).read_bytes()
+                updated=previous_sixcheck_source((ROOT/new_source).read_bytes())
                 self.assertEqual(m.blob(prior),oldblob)
                 self.assertEqual(m.blob(updated),newblob)
                 self.gate.write_bytes(prior)
