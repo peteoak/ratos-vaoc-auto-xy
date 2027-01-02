@@ -204,7 +204,10 @@ class SimulatedPrint(unittest.TestCase):
             # report and its related calibration fields do not exist.
             fields=('report','directory','phase','deadline',
                     'temp_guard_active','active','delta','base',
-                    'count','camera_diagnostics_enabled')
+                    'count','camera_diagnostics_enabled',
+                    '_diag_last_motion_completed_s',
+                    '_diag_previous_snapshot_started_s',
+                    '_scale_axis_baselines')
             for key in fields:
                 delattr(gate,key)
             _,_,third=gate._stress_checkpoint(
@@ -225,6 +228,90 @@ class SimulatedPrint(unittest.TestCase):
             for key in fields:
                 self.assertFalse(hasattr(gate,key),key)
             self.assertFalse(gate._vaoc)
+
+    def test_real_camera_worker_path_first_capture_without_gate_session_attrs(self):
+        """Reproduce BOTH real printer errors: self.report then self.count.
+
+        Prior tests mocked worker_capture and could never catch the owner's
+        second error. This calls the ACTUAL worker_capture method including
+        count increment, photographic reply validation, diagnostic timeline,
+        record persistence, and then native VAOC cleanup.
+        """
+        for name in SOURCES:
+            with self.subTest(name=name),tempfile.TemporaryDirectory() as folder:
+                gate=source(name).AutoXYGate.__new__(
+                    source(name).AutoXYGate)
+                gate.reactor=Clock()
+                gate._stress_idle_guard=lambda *a:None
+                gate._stress_thermal_wait=lambda *a,**kw:None
+                gate.offsets=lambda:[-.1273294096,-.2490289409,.0225]
+                gate.cp=lambda:[112.25,328.74,2.3]
+                gate.verify_pose=lambda:None
+                gate._vaoc=False
+                gate.sts=lambda key:({'is_started':gate._vaoc}
+                                      if key=='gcode_macro _VAOC' else {})
+                def run(cmd):
+                    if cmd=='_VAOC_START':gate._vaoc=True
+                    elif cmd=='_VAOC_END':gate._vaoc=False
+                gate.run_gcode=run
+                gate.tool=lambda:0
+                gate.ensure_ok=lambda:None
+                gate.pause=lambda seconds:None
+                gate.python='python3';gate.worker='/no/worker'
+                gate.camera='http://localhost/no_camera'
+                gate.roi='auto';gate.timeout=5.
+                gate.settle=.01;gate.camera_pair_gap=.01
+                gate.camera_detector_mode='legacy'
+                gate.camera_worker_mode='persistent'
+                gate.commissioned_detector_guard=False
+                gate._commission_data=None
+                capture_calls=[]
+                def persistent(cmd,image):
+                    capture_calls.append((gate.count,image))
+                    return {'center_px':[640.,480.],'radius_px':46.,
+                            'sha256':'a'*64,'timing_s':{'total':.02},
+                            'snapshot_timeline_monotonic_s':{
+                                'request_started':100.25}}
+                gate._persistent_capture=persistent
+                gate.save_report=lambda:None
+                gate.calibrate=lambda tool:[[300.,0.],[0.,300.]]
+                gate._scale_disagreement=lambda a,b:[0.,0.]
+                gate.select=lambda tool:None
+                def observe(matrix,label):
+                    gate.report['diagnostic_references']=[
+                        {'centres_px':[[640.,480.],[638.,481.],[640.,480.]]}]
+                    gate.report['measurements']=[{
+                        'camera_pose_temperature_samples_c':[
+                            {'pose':pose,'tool':tool,
+                             'actual_c':[125.,125.],
+                             'bed_actual_c':60.}
+                            for pose,tool in (('t0_start',0),
+                                              ('t1',1),('t0_return',0))]}]
+                    return [0.,0.]
+                gate.measure=observe
+                gate.thermal_wait_seconds=300.
+                gate.thermal_stable_seconds=5.
+                gate.thermal_band=2.
+                gate.camera_temp_pair_tolerance=2.
+                gate.tol=.03
+                # Explicitly assert no preinitialized normal gate fields
+                for attr in ('report','directory','count',
+                             '_diag_last_motion_completed_s',
+                             '_diag_previous_snapshot_started_s'):
+                    self.assertFalse(hasattr(gate,attr))
+                _,_,result=gate._stress_checkpoint(
+                    0,gate.offsets(),('motor',),None,None,folder)
+                self.assertEqual(result['index'],0)
+                self.assertEqual(len(capture_calls),1)
+                self.assertEqual(capture_calls[0][0],1)
+                self.assertTrue(capture_calls[0][1].endswith(
+                    '001_preflight_t0_attempt_1.jpg'))
+                self.assertFalse(gate._vaoc)
+                for attr in ('report','directory','count',
+                             '_diag_last_motion_completed_s',
+                             '_diag_previous_snapshot_started_s',
+                             '_scale_axis_baselines'):
+                    self.assertFalse(hasattr(gate,attr),attr)
 
     def test_bad_nozzle_camera_temperature_refuses_optical_success(self):
         name=SOURCES[0]
