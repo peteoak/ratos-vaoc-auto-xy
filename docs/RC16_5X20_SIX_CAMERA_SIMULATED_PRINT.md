@@ -45,7 +45,7 @@ From a **reviewed merged commit**:
 
 ```bash
 mkdir -p /home/pi/AutoXY_Diagnostics
-REV=MERGED_COMMIT_SHA
+REV=061ac165e7f15c1049de577563e0eed1dc3fabc0
 curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_sixcheck_simulated_print_install.py" -o /home/pi/AutoXY_Diagnostics/rc16_sixcheck_simulated_print_install.py
 python3 -B /home/pi/AutoXY_Diagnostics/rc16_sixcheck_simulated_print_install.py check
 # expected READY_FOR_SIXCHECK_SIMULATED_TEST
@@ -70,3 +70,23 @@ The test establishes 60°C bed/125°C hotend targets and waits up to 1200 second
 ### Test coverage and limitations
 
 Four source variants Python 3.9 parses; synthetic tests verify both ±45° 95-line 3mm hatch geometry bounded within 50–250, toolchange count, no E/print/M84/offset writes, real-photo reference and out-of-tolerance reporting, temperature mismatch refusal, and 5×20+six-checkpoint state machine/report. Installer tests verify four source hashes, private backup/rollback and no original offsets/config file modification. **No physical XYZ/camera/test performed remotely.** The user must supervise printer clearance and compare real camera evidence before trusting mechanical conclusions. A stable hotend thermistor is not proof the gantry and camera mounts are fully equilibrated; chamber variation and common shared Y must be considered.
+
+## Published 2 January 2027 release and read-only results summary
+
+Merged PR #76 at `8ca9091012a76f1f0a8fef34f076b10187ac8f66`. Later safety and verification improvement **d7e889cbf11780e432f861ca0f69e6b8831f5354** added per-tool-pass actual thermistor and bed-temperature checks, and **061ac165e7f15c1049de577563e0eed1dc3fabc0** pinned the exact final four source variants, one-file installer, and report analyzer in the development source manifest.
+
+The installer itself embeds reviewed `REV=a47431ff930c4f99ca4cd99da523b09e3f4b9a9b` for the final four controller variants and checks their exact Git blobs before replacing anything. Its private rollback works for either an original PR73 gate or an installed PR75 no-write gate, including both enhanced recovery-popup variants. **GitHub source is not installed on the printer until the owner explicitly runs the installer and confirms its status**.
+
+The thermal guard also monitors **actual T0 and T1 nozzle temperatures, targets, and bed actual/target temperatures before EVERY one of the 21 tool visits per cycle**. If either nozzle or bed drifts outside the existing accepted band, it stops the experiment rather than silently logging unmatched-camera conditions.
+
+Download read-only analysis after the physical test (this does not communicate with Moonraker or send G-code):
+
+```bash
+REV=061ac165e7f15c1049de577563e0eed1dc3fabc0
+curl -fL --retry 3 "https://raw.githubusercontent.com/peteoak/ratos-vaoc-auto-xy/$REV/scripts/rc16_stress_5x20_readonly_report.py" -o /home/pi/AutoXY_Diagnostics/rc16_stress_5x20_readonly_report.py
+python3 -B /home/pi/AutoXY_Diagnostics/rc16_stress_5x20_readonly_report.py --latest
+```
+
+It validates six camera checkpoints, all five 20-toolchange groups, 95 T0/T1 hatch lines per cycle, consistent relative optical XY changes and the original-offset equality check. It prints each checkpoint's X/Y and actual nozzle/chamber temperature, and records that Y movement is **one shared gantry**, not independent T0/T1 Y axes. It reports partial or failed runs honestly. Private source images remain on the printer.
+
+**Current test status:** offline source/test runner and installer rollback tests passed; no physical movement or first camera run of the new program was performed remotely. Owner verification is outstanding.
