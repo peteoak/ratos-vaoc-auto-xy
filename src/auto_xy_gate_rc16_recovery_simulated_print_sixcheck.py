@@ -1946,8 +1946,11 @@ class AutoXYGate:
         self.temp_guard_active=True
         self.camera_diagnostics_enabled=True
         try:
+            # RatOS MAYBE_HOME inside native VAOC must not silently create
+            # a new homing epoch; retain physical motor signature evidence.
             self.run_gcode('_VAOC_START')
             entered=True
+            self._stress_idle_guard(offsets,motors)
             self.active=0;self.delta=[0.,0.]
             self.base=self.cp()
             self.verify_pose()
@@ -1974,6 +1977,17 @@ class AutoXYGate:
                                                 baseline['t0_px'])))
             temp=self.report['measurements'][-1][
                 'camera_pose_temperature_samples_c']
+            if not isinstance(temp,list) or len(temp)!=3:
+                raise GateAbort('Incomplete camera-pose thermistor evidence')
+            for row in temp:
+                pair=row.get('actual_c') if isinstance(row,dict) else None
+                if not (isinstance(pair,list) and len(pair)==2
+                        and all(type(v) in (int,float) and math.isfinite(v)
+                                and abs(v-125.)<=self.thermal_band for v in pair)
+                        and abs(pair[0]-pair[1])<=self.camera_temp_pair_tolerance
+                        and abs(float(row['bed_actual_c'])-60.)<=2.):
+                    raise GateAbort('Camera-pose temperature departed 125/60C '
+                                    'comparison band; checkpoint unqualified')
             result={'index':index,'status':'OBSERVED_NO_OFFSET_CHANGE',
                     't0_from_start_mm':dx0,'t1_from_start_mm':dx1,
                     'relative_t1_minus_t0_mm':rel,
