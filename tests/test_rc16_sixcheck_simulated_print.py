@@ -209,7 +209,8 @@ class SimulatedPrint(unittest.TestCase):
                     '_diag_previous_snapshot_started_s',
                     '_scale_axis_baselines')
             for key in fields:
-                delattr(gate,key)
+                if hasattr(gate,key):
+                    delattr(gate,key)
             _,_,third=gate._stress_checkpoint(
                 1,gate.offsets(),('steppers',),matrix,baseline,folder)
             self.assertEqual(third['index'],1)
