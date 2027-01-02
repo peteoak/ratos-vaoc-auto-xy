@@ -155,7 +155,7 @@ def summarize(report):
     # Existing stable camera band comes from the controller's actual value.
     # The test's original code enforces the band per visit; this analysis
     # checks the stored thermal range against its reference conservatively.
-    band=float(report.get('thermal_stability_band_c',2.))
+    band=float(e.get('thermal_stability_band_c',2.))
     if not math.isfinite(band) or not .5<=band<=5:
         band=2.
     matched=all(all(abs(v-refs[k])<=band for v in temperatures[k])
