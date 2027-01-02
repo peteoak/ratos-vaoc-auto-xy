@@ -15,7 +15,9 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 SOURCES=('auto_xy_gate_rc16_simulated_print_sixcheck.py',
-         'auto_xy_gate_rc16_recovery_simulated_print_sixcheck.py')
+         'auto_xy_gate_rc16_recovery_simulated_print_sixcheck.py',
+         'auto_xy_gate_rc16_repeatability_simulated_print_sixcheck.py',
+         'auto_xy_gate_rc16_recovery_repeatability_simulated_print_sixcheck.py')
 
 def source(name):
     spec=importlib.util.spec_from_file_location('stress_test_'+name,
