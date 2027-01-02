@@ -15,6 +15,17 @@ PATH=ROOT/'scripts/rc16_sixcheck_simulated_print_install.py'
 spec=importlib.util.spec_from_file_location('rc16_sixcheck_installer',PATH)
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
+def previous_pr77_camera_source(current_bytes):
+    """Restore the exact PR77 source by reversing this camera-worker init."""
+    source=current_bytes.decode()
+    start=source.index("        # The real camera worker uses count and two diagnostic timestamps.")
+    end=source.index("        self.directory=directory",start)
+    original=("        fields=('report','directory','phase','deadline','temp_guard_active',\n"
+              "                'active','delta','base','count','camera_diagnostics_enabled')\n"
+              "        attrs={key:getattr(self,key,missing) for key in fields}\n"
+              "        entered=False\n")
+    return (source[:start]+original+source[end:]).encode()
+
 def previous_sixcheck_source(repaired_bytes):
     """Obtain historical PR76 exact source without modifying immutable installer.
 
@@ -93,7 +104,7 @@ class SixCheckpointUpgrade(unittest.TestCase):
         for variant,(new_source,installed,oldblob,newblob) in enumerate(m.GATE_VARIANTS):
             with self.subTest(variant=variant):
                 prior=(ROOT/baselines[variant]).read_bytes()
-                updated=previous_sixcheck_source((ROOT/new_source).read_bytes())
+                updated=previous_sixcheck_source(previous_pr77_camera_source((ROOT/new_source).read_bytes()))
                 self.assertEqual(m.blob(prior),oldblob)
                 self.assertEqual(m.blob(updated),newblob)
                 self.gate.write_bytes(prior)
@@ -130,7 +141,7 @@ class SixCheckpointUpgrade(unittest.TestCase):
 
     def test_restart_failure_restores_original(self):
         old=(ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py').read_bytes()
-        updated=previous_sixcheck_source((ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes())
+        updated=previous_sixcheck_source(previous_pr77_camera_source((ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes()))
         self.gate.write_bytes(old);m.select_gate_variant()
         calls=[]
         def fail_then_restore(before,expect_new):
