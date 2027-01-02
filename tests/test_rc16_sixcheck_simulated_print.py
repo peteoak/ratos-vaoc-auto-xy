@@ -75,6 +75,7 @@ class SimulatedPrint(unittest.TestCase):
                         if cmd.startswith('_SELECT_TOOL'):
                             g._active=int(cmd.split('T=')[1].split()[0])
                 g.run_gcode=run
+                g.gcode=SimpleNamespace(run_script_from_command=run)
                 g.tool=lambda:g._active
                 g._stress_idle_guard=lambda offsets,motors:None
                 g._stress_set_fans=lambda:run(
@@ -213,6 +214,135 @@ class SimulatedPrint(unittest.TestCase):
                 gate._stress_checkpoint(0,[0,0,0],('motor',),
                                          None,None,folder)
         self.assertFalse(gate._vaoc)
+
+
+    def test_full_five_cycles_six_measurements_and_original_state_recovery(self):
+        for name in SOURCES:
+            with self.subTest(name=name):
+                cls=source(name).AutoXYGate
+                g=cls.__new__(cls)
+                g.printer=SimpleNamespace(get_state_message=lambda:(None,'ready'))
+                g.reactor=Clock()
+                g._protected_session=None;g._vision_session_invalid=False
+                g._retry_context=None;g._retry_precommitted=False
+                g._protected_inside_gate=False;g._endurance_request=None
+                g.busy=False;g.settling_path='original'
+                g.flag=lambda name:False
+                g.enabled=lambda:True
+                g.thermal_band=2.;g.camera_temp_pair_tolerance=2.
+                g.thermal_stable_seconds=5.;g.thermal_wait_seconds=300.
+                g.max_camera_nozzle_temp=155.;g.max_camera_target_temp=150.
+                offsets=[-.127329409629779,-.24902894095742162,.0225]
+                g.offsets=lambda:list(offsets)
+                g._motion_motor_signature=lambda:('all-enabled',)
+                g.virtual_sd_active=lambda:False
+                g.sts=lambda name:(
+                    {'state':'complete'} if name=='print_stats'
+                    else {'is_printing_gcode':False} if name=='gcode_macro START_PRINT'
+                    else {'carriage_1':'inactive'} if name=='dual_carriage'
+                    else {'printable_x_max':300.,'printable_y_max':300.}
+                         if name=='gcode_macro RatOS'
+                    else {'homed_axes':'xyz'} if name=='toolhead'
+                    else {'is_started':False} if name=='gcode_macro _VAOC'
+                    else {'target':0.,'temperature':60.} if name=='heater_bed'
+                    else {})
+                g.ensure_commissioned=lambda gcmd:None
+                g.selected_thermal_mode=lambda:'fixed'
+                g.selected_thermal_values=lambda mode:[125.,125.]
+                g.nozzle_states=lambda:{
+                    'extruder':{'temperature':125.,'target':125.},
+                    'extruder1':{'temperature':125.,'target':125.}}
+                g.check_camera_temps=g.nozzle_states
+                g.chamber_sensor_snapshot=lambda:{
+                    'sensor':'temperature_sensor chamber_temp','actual_c':26.}
+                recorded=[]
+                g.run_gcode=lambda raw:recorded.append(raw)
+                g._stress_thermal_wait=lambda *args,**kwargs:{
+                    't0_actual_c':125.,'t1_actual_c':125.,
+                    'bed_actual_c':60.,'chamber_air':{
+                        'sensor':'temperature_sensor chamber_temp',
+                        'actual_c':26.}}
+                def fake_camera(index,offsets_arg,motors,matrix,baseline,root):
+                    self.assertTrue(g.busy)
+                    self.assertEqual(offsets_arg,offsets)
+                    if matrix is None:matrix=[[300.,0.],[0.,300.]]
+                    if baseline is None:baseline={
+                        't0_px':[640.,480.],'t1_px':[642.,481.],
+                        'camera_monotonic_s':g.reactor.monotonic()}
+                    return matrix,baseline,{
+                        'index':index,
+                        't0_position_from_initial_t0_mm':[.001*index,.009*index],
+                        't1_position_from_initial_t0_mm':[.007*index,.008*index],
+                        'initial_t1_minus_t0_mm':[.006,.003],
+                        'relative_t1_minus_t0_mm':[.006*index,.001*index],
+                        'relative_change_from_start_mm':[.006*index,.001*index],
+                        't0_from_start_mm':[.001*index,.009*index],
+                        't1_from_start_mm':[.001*index,.008*index],
+                        'alignment_in_tolerance':index<5,
+                        'temperature_samples':[{},{
+                            'actual_c':[125.,125.],
+                            'bed_actual_c':60.,
+                            'chamber_actual_c':26.,
+                            'chamber_sensor':'temperature_sensor chamber_temp'
+                        },{}],
+                        'elapsed_from_initial_camera_s':300.*index}
+                g._stress_checkpoint=fake_camera
+                def fake_pattern(cycle,old,motors,deadline):
+                    return {'cycle':cycle,'toolchanges':20,
+                            'T0_lines':95,'T1_lines':95}
+                g._stress_pattern=fake_pattern
+                with tempfile.TemporaryDirectory() as folder:
+                    g.results=folder
+                    cmd=Cmd(ACK='1')
+                    g.cmd_AUTOXY_STRESS_RUN(cmd)
+                    tests=list(Path(folder).glob('*_simstress/simulation.json'))
+                    self.assertEqual(len(tests),1)
+                    report=json.loads(tests[0].read_text())
+                    self.assertEqual(report['status'],'COMPLETE')
+                    self.assertEqual(len(report['checkpoints']),6)
+                    self.assertEqual(len(report['cycles']),5)
+                    self.assertEqual(sum(c['toolchanges'] for c in report['cycles']),100)
+                    self.assertFalse(report['print_authorized'])
+                    self.assertFalse(report['stored_offsets_writes_authorized'])
+                    self.assertTrue(report['original_offsets_still_equal'])
+                    self.assertFalse(g.busy)
+                    self.assertTrue(any('OUT_OF_TOLERANCE' in msg
+                                        for msg in cmd.messages))
+                    self.assertTrue(any('INITIAL T0' in msg
+                                        and 'Time since initial VAOC' in msg
+                                        for msg in cmd.messages))
+                    self.assertFalse(any('G1 E' in cmd or
+                                         'SAVE_VARIABLE VARIABLE=idex_' in cmd
+                                         for cmd in recorded))
+                    self.assertIn('M140 S60\nM104 T0 S125\nM104 T1 S125',
+                                  recorded)
+                    self.assertTrue(any(cmd=='M140 S0.00' for cmd in recorded))
+
+    def test_unknown_printing_or_wrong_bed_refuses_preheat(self):
+        cls=source(SOURCES[0]).AutoXYGate
+        g=cls.__new__(cls)
+        g.busy=False;g._endurance_request=None;g._retry_context=None
+        g._retry_precommitted=False;g._protected_inside_gate=False
+        g._vision_session_invalid=False;g.settling_path='original'
+        g.ensure_commissioned=lambda g:None
+        g.sts=lambda name:(
+            {'state':'printing'} if name=='print_stats'
+            else {'carriage_1':'inactive'} if name=='dual_carriage'
+            else {'printable_x_max':300,'printable_y_max':300}
+                 if name=='gcode_macro RatOS'
+            else {'homed_axes':'xyz'} if name=='toolhead'
+            else {'is_started':False} if name=='gcode_macro _VAOC'
+            else {})
+        g._motion_motor_signature=lambda:('all-enabled',)
+        g.offsets=lambda:[0.,0.,0.]
+        g.printer=SimpleNamespace(get_state_message=lambda:(None,'ready'))
+        g.virtual_sd_active=lambda:False
+        g.enabled=lambda:True;g.flag=lambda x:False
+        g._protected_session=None
+        sent=[];g.run_gcode=sent.append
+        with self.assertRaises(Exception):
+            g.cmd_AUTOXY_STRESS_RUN(Cmd(ACK='1'))
+        self.assertEqual(sent,[])
 
     def test_registered_entrypoint_and_python39_ast(self):
         for name in SOURCES:
