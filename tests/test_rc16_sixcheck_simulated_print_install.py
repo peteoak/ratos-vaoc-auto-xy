@@ -1,4 +1,4 @@
-"""Exact-source one-file supervised no-write carriage-test installer.
+"""Source-pinned six-checkpoint 5x20 IDEX simulated-print installer tests.
 
 All system actions mocked; real printer configuration, offsets and postprint
 observer are never edited by these offline tests.
@@ -15,7 +15,7 @@ PATH=ROOT/'scripts/rc16_sixcheck_simulated_print_install.py'
 spec=importlib.util.spec_from_file_location('rc16_sixcheck_installer',PATH)
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
-class RepeatabilityUpgrade(unittest.TestCase):
+class SixCheckpointUpgrade(unittest.TestCase):
     def setUp(self):
         t=TemporaryDirectory();self.addCleanup(t.cleanup)
         root=Path(t.name)
@@ -105,7 +105,7 @@ class RepeatabilityUpgrade(unittest.TestCase):
 
     def test_restart_failure_restores_original(self):
         old=(ROOT/'src/auto_xy_gate_rc16_chamber_elapsed_evidence.py').read_bytes()
-        updated=(ROOT/'src/auto_xy_gate_rc16_repeatability_simulated_print_sixcheck.py').read_bytes()
+        updated=(ROOT/'src/auto_xy_gate_rc16_simulated_print_sixcheck.py').read_bytes()
         self.gate.write_bytes(old);m.select_gate_variant()
         calls=[]
         def fail_then_restore(before,expect_new):
