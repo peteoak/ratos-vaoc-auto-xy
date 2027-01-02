@@ -116,11 +116,11 @@ def summarize(report):
         thermal=item.get('repeatability_thermal')
         if not isinstance(thermal,dict):
             refused('missing actual per-visit nozzle temperatures')
-        actual=pair(thermal.get('actual_c')) if all(
-            type(x) in (int,float) and math.isfinite(x) and abs(x)<100
-            for x in thermal.get('actual_c',[]) ) else thermal.get('actual_c')
-        if not isinstance(actual,list) or len(actual)!=2:
-            refused('missing per-visit thermal actual')
+        actual=thermal.get('actual_c')
+        if not (isinstance(actual,(list,tuple)) and len(actual)==2
+                and all(type(x) in (int,float) and math.isfinite(x)
+                        and 0<=x<=155 for x in actual)):
+            refused('missing or implausible per-visit thermistor temperatures')
         for k in (0,1):
             if not (0<=actual[k]<=155):
                 refused('implausible thermistor temperature')
@@ -130,6 +130,22 @@ def summarize(report):
             val=float(ch['actual_c'])
             if math.isfinite(val) and -30<=val<=120:
                 chambers.append(val)
+    # Refuse any claim of no offset changes that isn't corroborated by
+    # the existing source's saved original, pre-endurance, and final values.
+    def xyz(value):
+        if not (isinstance(value,(list,tuple)) and len(value)==3 and
+                all(type(x) in (int,float) and math.isfinite(x)
+                        for x in value)):
+            refused('missing or invalid saved offset proof')
+        return list(value)
+    old=xyz(report.get('original_offsets'))
+    at_endurance=xyz(e.get('start_offsets'))
+    verified=xyz(report.get('endurance_calibration_offsets'))
+    last=xyz(report.get('final_offsets'))
+    if (max(abs(old[k]-other[k]) for k in (0,1,2)
+            for other in (at_endurance,verified,last))>1e-6
+            or report.get('corrections_applied',0)!=0):
+        refused('saved offset mismatch or correction detected in no-write report')
     ref=e.get('initial_thermal_reference')
     if not isinstance(ref,dict) or not isinstance(ref.get('actual_c'),list):
         refused('original stabilized thermal reference missing')
