@@ -1969,12 +1969,15 @@ class AutoXYGate:
             points=self.report['diagnostic_references'][-1]['centres_px']
             mid=points[1]; t0=avg([points[0],points[2]])
             if baseline is None:
-                baseline={'t0_px':t0,'t1_px':mid}
+                baseline={'t0_px':t0,'t1_px':mid,
+                          'camera_monotonic_s':self.reactor.monotonic()}
             dx0=solve(matrix,vecsub(t0,baseline['t0_px']))
             dx1=solve(matrix,vecsub(mid,baseline['t1_px']))
             rel=solve(matrix,vecsub(mid,t0))
-            diff=vecsub(rel,solve(matrix,vecsub(baseline['t1_px'],
-                                                baseline['t0_px'])))
+            baseline_relative=solve(matrix,vecsub(baseline['t1_px'],
+                                                  baseline['t0_px']))
+            diff=vecsub(rel,baseline_relative)
+            t1_absolute=vecadd(baseline_relative,dx1)
             temp=self.report['measurements'][-1][
                 'camera_pose_temperature_samples_c']
             if not isinstance(temp,list) or len(temp)!=3:
@@ -1990,9 +1993,15 @@ class AutoXYGate:
                                     'comparison band; checkpoint unqualified')
             result={'index':index,'status':'OBSERVED_NO_OFFSET_CHANGE',
                     't0_from_start_mm':dx0,'t1_from_start_mm':dx1,
+                    't0_position_from_initial_t0_mm':dx0,
+                    't1_position_from_initial_t0_mm':t1_absolute,
+                    'initial_t1_minus_t0_mm':baseline_relative,
                     'relative_t1_minus_t0_mm':rel,
                     'relative_change_from_start_mm':diff,
+                    'alignment_in_tolerance':maximum(rel)<=self.tol,
                     'final_XY_in_tolerance':maximum(rel)<=self.tol,
+                    'elapsed_from_initial_camera_s':round(
+                        self.reactor.monotonic()-baseline['camera_monotonic_s'],3),
                     'camera_centres_px':points,'temperature_samples':temp,
                     'time_monotonic_s':self.reactor.monotonic(),
                     'single_common_y_gantry':True,
@@ -2087,14 +2096,43 @@ class AutoXYGate:
                     index,offsets,motors,matrix,baseline,root)
                 report['checkpoints'].append(measurement)
                 save()
-                gcmd.respond_info('AutoXY STRESS checkpoint %d/5: '
-                    'T1-T0 X=%+.5f Y=%+.5f mm; change X=%+.5f Y=%+.5f mm; '
-                    'T0 common Y=%+.5f; 2-heads ONE Y gantry'%(
-                    index,measurement['relative_t1_minus_t0_mm'][0],
-                    measurement['relative_t1_minus_t0_mm'][1],
-                    measurement['relative_change_from_start_mm'][0],
-                    measurement['relative_change_from_start_mm'][1],
-                    measurement['t0_from_start_mm'][1]))
+                T0=measurement['t0_position_from_initial_t0_mm']
+                T1=measurement['t1_position_from_initial_t0_mm']
+                initial=measurement['initial_t1_minus_t0_mm']
+                rel=measurement['relative_t1_minus_t0_mm']
+                delta=measurement['relative_change_from_start_mm']
+                samples=measurement['temperature_samples']
+                sensor=samples[1].get('chamber_sensor') or 'UNAVAILABLE'
+                air=samples[1].get('chamber_actual_c')
+                chamber='UNAVAILABLE' if air is None else ('%.1f C'%air)
+                actual=samples[1].get('actual_c')
+                result_tag=('IN_TOLERANCE' if measurement['alignment_in_tolerance']
+                            else 'OUT_OF_TOLERANCE')
+                gcmd.respond_info(
+                    'AutoXY STRESS CHECKPOINT %d/5 %s\n'
+                    'Camera optical origin: initial T0 X=0 Y=0.\n'
+                    'INITIAL T0 X=+0.00000 Y=+0.00000; '
+                    'T1 X=%+.5f Y=%+.5f mm\n'
+                    'CURRENT T0 X=%+.5f Y=%+.5f; '
+                    'T1 X=%+.5f Y=%+.5f mm\n'
+                    'T0 from initial X=%+.5f Y=%+.5f; '
+                    'T1 from initial X=%+.5f Y=%+.5f mm\n'
+                    'T1 minus T0 CURRENT X=%+.5f Y=%+.5f; '
+                    'change X=%+.5f Y=%+.5f mm\n'
+                    'Thermistors at camera: T0 %.1f C, T1 %.1f C; '
+                    'bed %.1f C; chamber %s (%s).\n'
+                    'Time since initial VAOC camera %.1f s. '
+                    'Both tools share ONE physical Y gantry; '
+                    'no offset corrections.'%(
+                        index,result_tag,initial[0],initial[1],
+                        T0[0],T0[1],T1[0],T1[1],
+                        measurement['t0_from_start_mm'][0],
+                        measurement['t0_from_start_mm'][1],
+                        measurement['t1_from_start_mm'][0],
+                        measurement['t1_from_start_mm'][1],
+                        rel[0],rel[1],delta[0],delta[1],
+                        actual[0],actual[1],samples[1]['bed_actual_c'],
+                        chamber,sensor,measurement['elapsed_from_initial_camera_s']))
                 if index==5:break
                 self.run_gcode('G90\nG1 Z10 F1200')
                 self._stress_set_fans()
